@@ -16684,11 +16684,12 @@ function onSummaryInHospDragStart(idx, evt) {
     if (tr) tr.style.opacity = "0.45";
 }
 function onSummaryInHospDragOver(idx, evt) {
+    if (summaryDragSrcIndex === null || summaryDragSrcIndex === undefined) return;
     var e = evt || window.event;
     if (e.preventDefault) e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
     var tr = document.getElementById("sum-inhosp-tr-" + idx);
-    if (tr && summaryDragSrcIndex !== null && summaryDragSrcIndex !== idx) {
+    if (tr && summaryDragSrcIndex !== idx) {
         var rect = (tr.getBoundingClientRect) ? tr.getBoundingClientRect() : null;
         var isBelow = false;
         if (rect && e.clientY) {
@@ -16705,6 +16706,7 @@ function onSummaryInHospDragOver(idx, evt) {
     return false;
 }
 function onSummaryInHospDragLeave(idx, evt) {
+    if (summaryDragSrcIndex === null || summaryDragSrcIndex === undefined) return;
     var tr = document.getElementById("sum-inhosp-tr-" + idx);
     if (tr) {
         tr.style.borderTop = "";
@@ -16712,6 +16714,7 @@ function onSummaryInHospDragLeave(idx, evt) {
     }
 }
 function onSummaryInHospDrop(targetIdx, evt) {
+    if (summaryDragSrcIndex === null || summaryDragSrcIndex === undefined) return;
     var e = evt || window.event;
     if (e.preventDefault) e.preventDefault();
     if (e.stopPropagation) e.stopPropagation();
@@ -16773,15 +16776,18 @@ function renderSummaryInHospTable() {
         else if (r.category === "頓用" || r.category === "頓服") { catBg = "#fff3cd"; catFg = "#856404"; }
         else if (r.category === "外用") { catBg = "#e0f2f1"; catFg = "#00695c"; }
         else if (r.category === "持参薬") { catBg = "#e8f5e9"; catFg = "#1b5e20"; }
-        html += '<tr id="sum-inhosp-tr-' + i + '" draggable="true" ' +
-                'ondragstart="onSummaryInHospDragStart(' + i + ', event)" ' +
+        html += '<tr id="sum-inhosp-tr-' + i + '" ' +
                 'ondragover="onSummaryInHospDragOver(' + i + ', event)" ' +
                 'ondragleave="onSummaryInHospDragLeave(' + i + ', event)" ' +
                 'ondrop="onSummaryInHospDrop(' + i + ', event)" ' +
-                'ondragend="onSummaryInHospDragEnd(' + i + ', event)" ' +
                 'style="background:' + rowBg + '; color:' + rowColor + '; cursor:default;">';
-        // 1. ドラッグハンドル
-        html += '<td style="width:24px; text-align:center; vertical-align:middle; cursor:grab; user-select:none; color:#00838f; font-weight:bold; font-size:15px; padding:2px;" title="ドラッグして上下に並び替え">⋮⋮</td>';
+        // 1. ドラッグハンドル（「順」列のみドラッグ可能にして、テキスト欄の選択・編集を妨げない）
+        html += '<td style="width:24px; text-align:center; vertical-align:middle; padding:2px;">' +
+                '<span draggable="true" ' +
+                'ondragstart="onSummaryInHospDragStart(' + i + ', event)" ' +
+                'ondragend="onSummaryInHospDragEnd(' + i + ', event)" ' +
+                'style="display:inline-block; width:100%; cursor:move; user-select:none; -ms-user-select:none; color:#00838f; font-weight:bold; font-size:15px; line-height:1.2;" ' +
+                'title="ここをドラッグして上下に並び替え">⋮⋮</span></td>';
         // 2. 選択チェックボックス
         html += '<td style="text-align:center; vertical-align:middle; cursor:pointer; padding:2px;" onclick="toggleSummaryInHospRow(' + i + ', event)">' +
                 '<input type="checkbox" id="sum-inhosp-chk-' + i + '" ' + (r.checked ? 'checked' : '') + ' onclick="onSummaryInHospCheckChange(' + i + ', this, event)" style="cursor:pointer; width:14px; height:14px; margin:0;">' +
@@ -16800,16 +16806,16 @@ function renderSummaryInHospTable() {
         var pfxColor = r.checked ? "#4527a0" : rowColor;
         html += '<td style="vertical-align:middle; padding:2px 3px;">' +
                 '<div style="display:flex; align-items:center; gap:2px;">' +
-                '<input type="text" id="sum-inhosp-pfx-' + i + '" data-field="prefix" class="yr-form-control" draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" style="flex:1; min-width:0; height:23px; padding:1px 4px; font-size:11px; color:' + pfxColor + ';" ' +
+                '<input type="text" id="sum-inhosp-pfx-' + i + '" data-field="prefix" class="yr-form-control" style="flex:1; min-width:0; height:23px; padding:1px 4px; font-size:11px; color:' + pfxColor + ';" ' +
                 'value="' + escapeHtml(r.prefix || "") + '" placeholder="例: 鎮痛薬" title="分類・目的を入力（例: 鎮痛薬、めまいに対して）。同じ内容の薬剤は自動で1行にまとまります" oninput="onSummaryInHospPrefixEdit(' + i + ', this.value)" onchange="onSummaryInHospPrefixEdit(' + i + ', this.value)">' +
-                '<select draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" onchange="onSummaryInHospPrefixPresetSelect(' + i + ', this)" title="よく使う分類・目的から選択" style="width:20px; height:23px; padding:0; font-size:11px; border:1px solid #ced4da; border-radius:3px; background:#f3e5f5; color:#4527a0; cursor:pointer; flex-shrink:0;">' +
+                '<select onchange="onSummaryInHospPrefixPresetSelect(' + i + ', this)" title="よく使う分類・目的から選択" style="width:20px; height:23px; padding:0; font-size:11px; border:1px solid #ced4da; border-radius:3px; background:#f3e5f5; color:#4527a0; cursor:pointer; flex-shrink:0;">' +
                 presetOptsHtml +
                 '</select>' +
                 '</div>' +
                 '</td>';
-        // 5. 薬品名（直接編集可・入力中はドラッグイベントを伝播させない）
+        // 5. 薬品名（直接編集可）
         html += '<td style="vertical-align:middle; padding:2px 4px;">' +
-                '<input type="text" data-field="name" class="yr-form-control" draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" style="width:100%; height:23px; padding:1px 5px; font-size:12px; color:' + rowColor + '; font-weight:' + (r.checked ? 'bold' : 'normal') + ';" ' +
+                '<input type="text" data-field="name" class="yr-form-control" style="width:100%; height:23px; padding:1px 5px; font-size:12px; color:' + rowColor + '; font-weight:' + (r.checked ? 'bold' : 'normal') + ';" ' +
                 'value="' + escapeHtml(r.name) + '" oninput="onSummaryInHospNameEdit(' + i + ', this.value)" onchange="onSummaryInHospNameEdit(' + i + ', this.value)">' +
                 '</td>';
         // 6. 使用期間（直接編集可・外用薬は期間不要のためプレースホルダーなし）
@@ -16820,7 +16826,7 @@ function renderSummaryInHospTable() {
             periodPlaceholder = "頓用";
         }
         html += '<td style="vertical-align:middle; padding:2px 4px;">' +
-                '<input type="text" data-field="period" class="yr-form-control" draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" style="width:100%; height:23px; padding:1px 5px; font-size:12px; color:' + rowColor + ';" ' +
+                '<input type="text" data-field="period" class="yr-form-control" style="width:100%; height:23px; padding:1px 5px; font-size:12px; color:' + rowColor + ';" ' +
                 'value="' + escapeHtml(r.period) + '" placeholder="' + periodPlaceholder + '" oninput="onSummaryInHospPeriodEdit(' + i + ', this.value)" onchange="onSummaryInHospPeriodEdit(' + i + ', this.value)">' +
                 '</td>';
         // 7. 備考
