@@ -2289,21 +2289,25 @@ function generateAbbreviation() {}
                             <label style="font-size:11px; cursor:pointer; color:#333; margin:0;" title="医師が指示した【持参薬】オーダーも入院中使用薬リストに含める場合はチェック">
                                 <input type="checkbox" id="chk-summary-include-jisan-order" onchange="recalcSummaryInHospList()"> 持参薬指示分も含める
                             </label>
+                            <label style="font-size:11px; cursor:pointer; color:#4527a0; font-weight:bold; margin:0;" title="同じ分類・目的（例: 鎮痛薬）が付いた薬剤を「鎮痛薬：ロキソプロフェン、カロナール」のように1行にまとめます">
+                                <input type="checkbox" id="chk-summary-group-prefix" checked onchange="onSummaryPrefixGroupToggle()"> 同じ分類・目的を1行にまとめる
+                            </label>
                         </div>
                         <div style="border:1px solid #eee;">
                             <table class="yr-table" style="font-size:12px; margin-bottom:0;">
                                 <thead style="background:#f1f3f5;">
                                     <tr>
-                                        <th style="width:26px; text-align:center; padding:3px 2px;" title="ドラッグ＆ドロップで上下に並び替えできます">順</th>
-                                        <th style="width:32px; text-align:center; padding:3px 2px;">選択</th>
-                                        <th style="width:48px; text-align:center; padding:3px 2px;">区分</th>
-                                        <th style="width:42%; padding:3px 4px;">薬品名 (直接編集可)</th>
-                                        <th style="width:26%; padding:3px 4px;">使用期間 (直接編集可)</th>
-                                        <th style="width:18%; padding:3px 4px;">備考</th>
+                                        <th style="width:24px; text-align:center; padding:3px 2px;" title="ドラッグ＆ドロップで上下に並び替えできます">順</th>
+                                        <th style="width:28px; text-align:center; padding:3px 2px;">選択</th>
+                                        <th style="width:46px; text-align:center; padding:3px 2px;">区分</th>
+                                        <th style="width:24%; padding:3px 4px;" title="例: 鎮痛薬、抗菌薬、めまいに対して（選択または自由入力・同じ内容は自動で1行化）">分類・目的 (接頭語)</th>
+                                        <th style="width:34%; padding:3px 4px;">薬品名 (直接編集可)</th>
+                                        <th style="width:22%; padding:3px 4px;">使用期間 (直接編集可)</th>
+                                        <th style="width:12%; padding:3px 4px;">備考</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbody-summary-inhosp-drugs">
-                                    <tr><td colspan="6" style="text-align:center; color:#999; padding:12px;">患者IDを入力して「カルテから情報収集」をクリックしてください</td></tr>
+                                    <tr><td colspan="7" style="text-align:center; color:#999; padding:12px;">患者IDを入力して「カルテから情報収集」をクリックしてください</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -15177,7 +15181,7 @@ function clearSummaryTab() {
     }
     var tbody = document.getElementById("tbody-summary-inhosp-drugs");
     if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#999; padding:12px;">患者IDを入力して「カルテから情報収集」をクリックしてください</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#999; padding:12px;">患者IDを入力して「カルテから情報収集」をクリックしてください</td></tr>';
     }
     autoResizeSummaryTextareas();
 }
@@ -16477,12 +16481,28 @@ function recalcSummaryInHospList() {
             checked: !exInfo.excluded,
             category: item.category,
             isTonyo: !!item.isTonyo,
+            prefix: "",
             name: item.name,
             period: periodStr,
             firstStart: firstStart,
             autoExcluded: exInfo.excluded,
             note: noteParts.join(" / ")
         });
+    }
+    // 再計算時（期間1本化や持参薬切替時）に既に入力済みの接頭語があれば薬品名で引き継ぐ
+    var prevRows = summaryState.inHospDrugRows || [];
+    if (prevRows.length > 0) {
+        var prevPrefixMap = {};
+        for (var pr = 0; pr < prevRows.length; pr++) {
+            if (prevRows[pr] && prevRows[pr].name && prevRows[pr].prefix) {
+                prevPrefixMap[prevRows[pr].name] = prevRows[pr].prefix;
+            }
+        }
+        for (var nr = 0; nr < rows.length; nr++) {
+            if (prevPrefixMap[rows[nr].name]) {
+                rows[nr].prefix = prevPrefixMap[rows[nr].name];
+            }
+        }
     }
     // 区分順（内服→持参薬→外用→頓用→注射）＆開始日順でソート
     var catPriority = { "内服": 1, "持参薬": 2, "外用": 3, "頓用": 4, "頓服": 4, "注射": 5 };
@@ -16513,12 +16533,94 @@ function recalcSummaryInHospList() {
         updateSummaryCombinedPreview("saishin");
     }
 }
+var SUMMARY_PREFIX_PRESETS = [
+    "鎮痛薬",
+    "抗菌薬",
+    "制吐薬",
+    "緩下薬",
+    "睡眠薬",
+    "降圧薬",
+    "利尿薬",
+    "抗血栓薬",
+    "胃薬",
+    "ステロイド",
+    "めまいに対して",
+    "発熱に対して",
+    "疼痛に対して",
+    "術後疼痛に対して",
+    "便秘に対して",
+    "不眠に対して",
+    "嘔気に対して",
+    "せん妄に対して",
+    "感染に対して",
+    "出血に対して"
+];
+function normalizeSummaryPrefix(raw) {
+    var s = trimSummaryStr(raw || "");
+    if (!s) return "";
+    // 末尾の「：」や「:」を除去して統一（出力時に全角「：」を付与）
+    s = s.replace(/[：:]+\s*$/, "");
+    return trimSummaryStr(s);
+}
+function isSummaryPrefixGroupEnabled() {
+    var chk = document.getElementById("chk-summary-group-prefix");
+    return chk ? !!chk.checked : true;
+}
 function getSummaryDrugRowStdLine(r) {
     if (!r) return "";
     var n = trimSummaryStr(r.name);
     var p = trimSummaryStr(r.period);
     if (!n && !p) return "";
     return n + (p ? " " + p : "");
+}
+// 選択中薬剤の出力行リストを生成（同じ分類・目的の1行グルーピング対応）
+function buildSummaryInHospOutputItems(rows, groupByPrefix) {
+    var src = rows || [];
+    var doGroup = (groupByPrefix !== undefined) ? !!groupByPrefix : isSummaryPrefixGroupEnabled();
+    var out = [];
+    var groupIndexMap = {};
+    for (var i = 0; i < src.length; i++) {
+        var r = src[i];
+        if (!r || !r.checked) continue;
+        var baseLine = getSummaryDrugRowStdLine(r);
+        if (!baseLine) continue;
+        var pfx = normalizeSummaryPrefix(r.prefix);
+        if (pfx) {
+            if (doGroup) {
+                if (groupIndexMap.hasOwnProperty(pfx)) {
+                    out[groupIndexMap[pfx]].items.push(baseLine);
+                    out[groupIndexMap[pfx]].rowIndices.push(i);
+                } else {
+                    groupIndexMap[pfx] = out.length;
+                    out.push({
+                        key: "grp:" + pfx,
+                        prefix: pfx,
+                        items: [baseLine],
+                        rowIndices: [i]
+                    });
+                }
+            } else {
+                out.push({
+                    key: "row:" + i,
+                    prefix: pfx,
+                    items: [baseLine],
+                    rowIndices: [i]
+                });
+            }
+        } else {
+            out.push({
+                key: "row:" + i,
+                prefix: "",
+                items: [baseLine],
+                rowIndices: [i]
+            });
+        }
+    }
+    for (var j = 0; j < out.length; j++) {
+        var it = out[j];
+        it.stdLine = it.prefix ? (it.prefix + "：" + it.items.join("、")) : it.items[0];
+    }
+    return out;
 }
 // ④ 薬剤一覧のバッジ表示を更新
 function updateSummaryInHospBadge() {
@@ -16547,8 +16649,9 @@ function updateSummaryInHospRowVisual(idx) {
         var inputs = tr.getElementsByTagName("input");
         for (var k = 0; k < inputs.length; k++) {
             if (inputs[k].type === "text") {
-                inputs[k].style.color = rowColor;
-                if (k === 0) inputs[k].style.fontWeight = r.checked ? "bold" : "normal";
+                var fld = inputs[k].getAttribute("data-field") || "";
+                inputs[k].style.color = (fld === "prefix" && r.checked) ? "#4527a0" : rowColor;
+                if (fld === "name") inputs[k].style.fontWeight = r.checked ? "bold" : "normal";
             }
         }
     }
@@ -16651,9 +16754,13 @@ function renderSummaryInHospTable() {
     if (!tbody) return;
     var rows = summaryState.inHospDrugRows || [];
     if (rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#999; padding:12px;">対象期間内の入院処方・退院処方・注射データはありません（「➕ 行追加」で手動追加も可能です）</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#999; padding:12px;">対象期間内の入院処方・退院処方・注射データはありません（「➕ 行追加」で手動追加も可能です）</td></tr>';
         updateSummaryInHospBadge();
         return;
+    }
+    var presetOptsHtml = '<option value="">▼</option><option value="__CLEAR__">（クリア）</option>';
+    for (var pi = 0; pi < SUMMARY_PREFIX_PRESETS.length; pi++) {
+        presetOptsHtml += '<option value="' + escapeHtml(SUMMARY_PREFIX_PRESETS[pi]) + '">' + escapeHtml(SUMMARY_PREFIX_PRESETS[pi]) + '</option>';
     }
     var html = "";
     for (var i = 0; i < rows.length; i++) {
@@ -16674,7 +16781,7 @@ function renderSummaryInHospTable() {
                 'ondragend="onSummaryInHospDragEnd(' + i + ', event)" ' +
                 'style="background:' + rowBg + '; color:' + rowColor + '; cursor:default;">';
         // 1. ドラッグハンドル
-        html += '<td style="width:26px; text-align:center; vertical-align:middle; cursor:grab; user-select:none; color:#00838f; font-weight:bold; font-size:15px; padding:2px;" title="ドラッグして上下に並び替え">⋮⋮</td>';
+        html += '<td style="width:24px; text-align:center; vertical-align:middle; cursor:grab; user-select:none; color:#00838f; font-weight:bold; font-size:15px; padding:2px;" title="ドラッグして上下に並び替え">⋮⋮</td>';
         // 2. 選択チェックボックス
         html += '<td style="text-align:center; vertical-align:middle; cursor:pointer; padding:2px;" onclick="toggleSummaryInHospRow(' + i + ', event)">' +
                 '<input type="checkbox" id="sum-inhosp-chk-' + i + '" ' + (r.checked ? 'checked' : '') + ' onclick="onSummaryInHospCheckChange(' + i + ', this, event)" style="cursor:pointer; width:14px; height:14px; margin:0;">' +
@@ -16689,12 +16796,23 @@ function renderSummaryInHospTable() {
                 '<span style="background:' + catBg + '; color:' + catFg + '; font-size:10px; font-weight:bold; padding:1px 5px; border-radius:3px;">' + escapeHtml(r.category || "内服") + '</span>' +
                 inhospExtraBadges +
                 '</td>';
-        // 4. 薬品名（直接編集可・入力中はドラッグイベントを伝播させない）
+        // 4. 分類・目的（接頭語：自由入力＋プリセット選択）
+        var pfxColor = r.checked ? "#4527a0" : rowColor;
+        html += '<td style="vertical-align:middle; padding:2px 3px;">' +
+                '<div style="display:flex; align-items:center; gap:2px;">' +
+                '<input type="text" id="sum-inhosp-pfx-' + i + '" data-field="prefix" class="yr-form-control" draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" style="flex:1; min-width:0; height:23px; padding:1px 4px; font-size:11px; color:' + pfxColor + ';" ' +
+                'value="' + escapeHtml(r.prefix || "") + '" placeholder="例: 鎮痛薬" title="分類・目的を入力（例: 鎮痛薬、めまいに対して）。同じ内容の薬剤は自動で1行にまとまります" oninput="onSummaryInHospPrefixEdit(' + i + ', this.value)" onchange="onSummaryInHospPrefixEdit(' + i + ', this.value)">' +
+                '<select draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" onchange="onSummaryInHospPrefixPresetSelect(' + i + ', this)" title="よく使う分類・目的から選択" style="width:20px; height:23px; padding:0; font-size:11px; border:1px solid #ced4da; border-radius:3px; background:#f3e5f5; color:#4527a0; cursor:pointer; flex-shrink:0;">' +
+                presetOptsHtml +
+                '</select>' +
+                '</div>' +
+                '</td>';
+        // 5. 薬品名（直接編集可・入力中はドラッグイベントを伝播させない）
         html += '<td style="vertical-align:middle; padding:2px 4px;">' +
-                '<input type="text" class="yr-form-control" draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" style="width:100%; height:23px; padding:1px 5px; font-size:12px; color:' + rowColor + '; font-weight:' + (r.checked ? 'bold' : 'normal') + ';" ' +
+                '<input type="text" data-field="name" class="yr-form-control" draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" style="width:100%; height:23px; padding:1px 5px; font-size:12px; color:' + rowColor + '; font-weight:' + (r.checked ? 'bold' : 'normal') + ';" ' +
                 'value="' + escapeHtml(r.name) + '" oninput="onSummaryInHospNameEdit(' + i + ', this.value)" onchange="onSummaryInHospNameEdit(' + i + ', this.value)">' +
                 '</td>';
-        // 5. 使用期間（直接編集可・外用薬は期間不要のためプレースホルダーなし）
+        // 6. 使用期間（直接編集可・外用薬は期間不要のためプレースホルダーなし）
         var periodPlaceholder = "MM/DD～MM/DD";
         if (r.category === "外用" || r.isGaiyo) {
             periodPlaceholder = "";
@@ -16702,10 +16820,10 @@ function renderSummaryInHospTable() {
             periodPlaceholder = "頓用";
         }
         html += '<td style="vertical-align:middle; padding:2px 4px;">' +
-                '<input type="text" class="yr-form-control" draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" style="width:100%; height:23px; padding:1px 5px; font-size:12px; color:' + rowColor + ';" ' +
+                '<input type="text" data-field="period" class="yr-form-control" draggable="false" onmousedown="if(event.stopPropagation)event.stopPropagation();else event.cancelBubble=true;" style="width:100%; height:23px; padding:1px 5px; font-size:12px; color:' + rowColor + ';" ' +
                 'value="' + escapeHtml(r.period) + '" placeholder="' + periodPlaceholder + '" oninput="onSummaryInHospPeriodEdit(' + i + ', this.value)" onchange="onSummaryInHospPeriodEdit(' + i + ', this.value)">' +
                 '</td>';
-        // 6. 備考
+        // 7. 備考
         html += '<td style="vertical-align:middle; padding:2px 4px; font-size:10px; color:' + (r.autoExcluded ? '#d81b60' : '#666') + ';">' +
                 escapeHtml(r.note || "") +
                 '</td>';
@@ -16771,6 +16889,34 @@ function onSummaryInHospNameEdit(idx, val) {
     updateSummaryCombinedPreview("inhosp");
     restoreSummaryScrollPositions(scrollPos);
 }
+function onSummaryInHospPrefixEdit(idx, val) {
+    var rows = summaryState.inHospDrugRows || [];
+    if (!rows[idx]) return;
+    rows[idx].prefix = val;
+    // 未選択の行に分類・目的を入力した場合は自動で選択ONにする
+    if (normalizeSummaryPrefix(val) && !rows[idx].checked) {
+        rows[idx].checked = true;
+        updateSummaryInHospRowVisual(idx);
+    }
+    var scrollPos = getSummaryScrollPositions();
+    updateSummaryCombinedPreview("inhosp");
+    restoreSummaryScrollPositions(scrollPos);
+}
+function onSummaryInHospPrefixPresetSelect(idx, selEl) {
+    if (!selEl) return;
+    var val = selEl.value;
+    selEl.value = ""; // 毎回選択できるようリセット
+    if (!val) return;
+    var newVal = (val === "__CLEAR__") ? "" : val;
+    var ipt = document.getElementById("sum-inhosp-pfx-" + idx);
+    if (ipt) ipt.value = newVal;
+    onSummaryInHospPrefixEdit(idx, newVal);
+}
+function onSummaryPrefixGroupToggle() {
+    var scrollPos = getSummaryScrollPositions();
+    updateSummaryCombinedPreview("inhosp");
+    restoreSummaryScrollPositions(scrollPos);
+}
 function onSummaryInHospPeriodEdit(idx, val) {
     var rows = summaryState.inHospDrugRows || [];
     if (!rows[idx]) return;
@@ -16813,6 +16959,7 @@ function addSummaryManualDrugRow() {
     summaryState.inHospDrugRows.push({
         checked: true,
         category: "内服",
+        prefix: "",
         name: "",
         period: "",
         firstStart: "9999/99/99",
@@ -16825,16 +16972,13 @@ function addSummaryManualDrugRow() {
     updateSummaryCombinedPreview("inhosp");
     restoreSummaryScrollPositions(scrollPos);
 }
-// 入院中使用薬（選択分）の整形テキスト生成
+// 入院中使用薬（選択分）の整形テキスト生成（同じ分類・目的の1行まとめ対応）
 function getSummarySelectedInHospText() {
     var rows = summaryState.inHospDrugRows || [];
+    var outItems = buildSummaryInHospOutputItems(rows, isSummaryPrefixGroupEnabled());
     var lines = [];
-    for (var i = 0; i < rows.length; i++) {
-        var r = rows[i];
-        if (!r.checked) continue;
-        var std = getSummaryDrugRowStdLine(r);
-        if (!std) continue;
-        lines.push(std);
+    for (var i = 0; i < outItems.length; i++) {
+        if (outItems[i].stdLine) lines.push(outItems[i].stdLine);
     }
     return lines.join("\r\n");
 }
@@ -16905,7 +17049,20 @@ function updateSummaryCombinedPreview(source) {
     var currentVal = previewEl.value || "";
     // 初期状態・リセット時・または現在⑤が空欄の場合は全体を生成
     if (source === "init" || source === "reset" || trimSummaryStr(currentVal) === "") {
-        var inhospTxt = getSummarySelectedInHospText();
+        var initOutItems = buildSummaryInHospOutputItems(rows, isSummaryPrefixGroupEnabled());
+        var inhospLines0 = [];
+        if (!summaryState.knownAutoDrugLines) summaryState.knownAutoDrugLines = {};
+        summaryState.lastAutoOutputItems = [];
+        summaryState.inlineSuffixMap = {};
+        for (var iOut = 0; iOut < initOutItems.length; iOut++) {
+            var sOut = initOutItems[iOut].stdLine;
+            if (sOut) {
+                inhospLines0.push(sOut);
+                summaryState.knownAutoDrugLines[sOut] = true;
+                summaryState.lastAutoOutputItems.push({ key: initOutItems[iOut].key, stdLine: sOut });
+            }
+        }
+        var inhospTxt = inhospLines0.join("\r\n");
         var parts = [];
         if (mainDis) parts.push("【主病名】" + mainDis);
         if (comorb) parts.push("【併存疾患】" + comorb);
@@ -16913,7 +17070,6 @@ function updateSummaryCombinedPreview(source) {
         if (saishinVal) parts.push("【次回受診】" + saishinVal);
         if (inhospTxt) parts.push("【入院中に使用した主な薬剤】\r\n" + inhospTxt);
         previewEl.value = parts.join("\r\n");
-        if (!summaryState.knownAutoDrugLines) summaryState.knownAutoDrugLines = {};
         for (var i0 = 0; i0 < rows.length; i0++) {
             var s0 = getSummaryDrugRowStdLine(rows[i0]);
             rows[i0]._lastStdLine = s0;
@@ -16966,6 +17122,10 @@ function updateSummaryCombinedPreview(source) {
         }
     }
     if (!summaryState.knownAutoDrugLines) summaryState.knownAutoDrugLines = {};
+    if (!summaryState.inlineSuffixMap) summaryState.inlineSuffixMap = {};
+    var prevAutoItems = summaryState.lastAutoOutputItems || [];
+    var currOutItems = buildSummaryInHospOutputItems(rows, isSummaryPrefixGroupEnabled());
+
     // 既存の【入院中に使用した主な薬剤】ブロックから、ユーザーが手書き追記したインラインコメントや自由記述行を抽出して保護する
     var blockEndIdx = lines.length;
     var customBlockLines = [];
@@ -16982,45 +17142,75 @@ function updateSummaryCombinedPreview(source) {
             var exLine = existingDrugLines[e];
             var exTrim = trimSummaryStr(exLine);
             if (!exTrim) continue;
-            var matchedRow = null;
+            var matchedKey = "";
             var matchedBase = "";
-            for (var rIdx = 0; rIdx < rows.length; rIdx++) {
-                var rObj = rows[rIdx];
-                var candPrev = rObj._prevStdLine || rObj._lastStdLine || "";
-                var candCurr = getSummaryDrugRowStdLine(rObj);
-                if (candPrev && (exLine === candPrev || exLine.indexOf(candPrev) === 0)) {
-                    matchedRow = rObj;
-                    matchedBase = candPrev;
-                    break;
-                }
-                if (candCurr && (exLine === candCurr || exLine.indexOf(candCurr) === 0)) {
-                    matchedRow = rObj;
-                    matchedBase = candCurr;
+            // 1. 直前に自動出力した行（グループ行含む）と一致/前方一致するか確認
+            for (var pi0 = 0; pi0 < prevAutoItems.length; pi0++) {
+                var prevBase = prevAutoItems[pi0].stdLine || "";
+                if (prevBase && (exLine === prevBase || exLine.indexOf(prevBase) === 0)) {
+                    matchedKey = prevAutoItems[pi0].key;
+                    matchedBase = prevBase;
                     break;
                 }
             }
-            if (matchedRow) {
+            // 2. 今回の自動出力行と一致/前方一致するか確認
+            if (!matchedKey) {
+                for (var ci0 = 0; ci0 < currOutItems.length; ci0++) {
+                    var currBase = currOutItems[ci0].stdLine || "";
+                    if (currBase && (exLine === currBase || exLine.indexOf(currBase) === 0)) {
+                        matchedKey = currOutItems[ci0].key;
+                        matchedBase = currBase;
+                        break;
+                    }
+                }
+            }
+            // 3. 個別薬剤行の前回/今回標準行と一致/前方一致するか確認（旧形式からの互換）
+            if (!matchedKey) {
+                for (var rIdx = 0; rIdx < rows.length; rIdx++) {
+                    var rObj = rows[rIdx];
+                    var candPrev = rObj._prevStdLine || rObj._lastStdLine || "";
+                    var candCurr = getSummaryDrugRowStdLine(rObj);
+                    if (candPrev && (exLine === candPrev || exLine.indexOf(candPrev) === 0)) {
+                        matchedKey = "row:" + rIdx;
+                        matchedBase = candPrev;
+                        break;
+                    }
+                    if (candCurr && (exLine === candCurr || exLine.indexOf(candCurr) === 0)) {
+                        matchedKey = "row:" + rIdx;
+                        matchedBase = candCurr;
+                        break;
+                    }
+                }
+            }
+            if (matchedKey) {
                 var suffix = exLine.substring(matchedBase.length);
-                matchedRow._inlineSuffix = suffix;
+                summaryState.inlineSuffixMap[matchedKey] = suffix;
             } else if (!summaryState.knownAutoDrugLines[exTrim]) {
                 // 自動生成された薬剤行ではない行＝ユーザーが⑤に直接書き込んだコメント・メモ行として保持
                 customBlockLines.push(exLine);
             }
         }
     }
-    // 現在選択されている薬剤行（＋保持された行末手書きコメント）＋ユーザー自由記述行を組み立てる
-    var newDrugLines = [];
+    // 各薬剤行の最新標準行を記録
     for (var k = 0; k < rows.length; k++) {
         var row = rows[k];
         var stdLine = getSummaryDrugRowStdLine(row);
         row._lastStdLine = stdLine;
         row._prevStdLine = stdLine;
-        if (stdLine) {
-            summaryState.knownAutoDrugLines[stdLine] = true;
-        }
-        if (!row.checked || !stdLine) continue;
-        newDrugLines.push(stdLine + (row._inlineSuffix || ""));
+        if (stdLine) summaryState.knownAutoDrugLines[stdLine] = true;
     }
+    // 現在選択されている薬剤行（同じ分類・目的の1行まとめ＋保持された行末手書きコメント）＋ユーザー自由記述行を組み立てる
+    var newDrugLines = [];
+    var newAutoRecord = [];
+    for (var oi = 0; oi < currOutItems.length; oi++) {
+        var oItem = currOutItems[oi];
+        if (!oItem.stdLine) continue;
+        summaryState.knownAutoDrugLines[oItem.stdLine] = true;
+        newAutoRecord.push({ key: oItem.key, stdLine: oItem.stdLine });
+        var suf = summaryState.inlineSuffixMap[oItem.key] || "";
+        newDrugLines.push(oItem.stdLine + suf);
+    }
+    summaryState.lastAutoOutputItems = newAutoRecord;
     for (var c = 0; c < customBlockLines.length; c++) {
         newDrugLines.push(customBlockLines[c]);
     }
