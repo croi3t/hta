@@ -8886,6 +8886,7 @@ function switchWard(wardCode) {
     renderCustomTabsUI(); 
     if (typeof renderWardTabs === "function") { renderWardTabs(); }
     renderPatients();
+    if (typeof updateWardBatchWardLabel === "function") { updateWardBatchWardLabel(); }
 
     if (typeof appData !== "undefined") {
         appData.admissionSchedule = [];
@@ -9526,7 +9527,8 @@ function loadData(manual) {
     }
 
     if (typeof renderCustomTabsUI !== "undefined") renderCustomTabsUI(); else renderWardTabs(); 
-    renderPatients(); 
+    renderPatients();
+    if (typeof updateWardBatchWardLabel === "function") { updateWardBatchWardLabel(); } 
     renderTodos();
     renderHistory();
     updateAnnouncementUI();
@@ -9833,6 +9835,7 @@ function saveSettingsForm() {
     renderWardTabs();
     if (typeof renderCustomTabsUI !== "undefined") renderCustomTabsUI();
     renderPatients();
+    if (typeof updateWardBatchWardLabel === "function") { updateWardBatchWardLabel(); }
     switchTab('tab-patients');
 }
 function getCurrentNotes() {
@@ -10176,6 +10179,7 @@ function doLogin() {
     } else {
         if (typeof renderCustomTabsUI !== "undefined") renderCustomTabsUI(); else renderWardTabs();
         renderPatients();
+    if (typeof updateWardBatchWardLabel === "function") { updateWardBatchWardLabel(); }
     }
     updateUIMode();
     // ★重い処理（ToDo表示やカルテへのアクセス）を一瞬遅らせて、フリーズを回避する
@@ -10287,6 +10291,7 @@ function updateUIMode() {
     // UI再描画
     updateAnnouncementUI();
     renderPatients();
+    if (typeof updateWardBatchWardLabel === "function") { updateWardBatchWardLabel(); }
     renderTodos();
     renderWardSettingButtons(); // ログイン状態が変わったら設定ボタンの disabled 状態も再描画する
     // 全体フォントサイズの反映
@@ -20388,6 +20393,24 @@ function extractWardDischargeMatches(karteRecords, fallbackNotes, vitalData) {
 // =========================================================
 // モード切替 & 病棟一括チェック機能 (朝の一括確認)
 // =========================================================
+function resolveWardBatchDisplayName(wardCode) {
+    var codeStr = (wardCode !== undefined && wardCode !== null) ? String(wardCode) : "";
+    if (!codeStr) return "現在の病棟";
+    if (typeof getWardName === "function") {
+        var resolved = getWardName(codeStr);
+        if (resolved) return resolved;
+    }
+    return codeStr;
+}
+
+function updateWardBatchWardLabel() {
+    var lbl = document.getElementById("ws-batch-ward-label");
+    if (!lbl) return;
+    var list = (typeof getCurrentPatientsList === "function") ? (getCurrentPatientsList() || []) : [];
+    var wName = (typeof currentWard !== "undefined" && currentWard) ? resolveWardBatchDisplayName(currentWard) : "現在の病棟";
+    lbl.innerText = wName + " (" + list.length + "名)";
+}
+
 var wardBatchState = {
     isRunning: false,
     stopRequested: false,
@@ -20417,12 +20440,7 @@ function switchWardSummaryMainMode(mode) {
             btnBatch.style.color = "#fff";
             btnBatch.style.borderColor = "#1b5e20";
         }
-        var lbl = document.getElementById("ws-batch-ward-label");
-        if (lbl) {
-            var list = (typeof getCurrentPatientsList === "function") ? (getCurrentPatientsList() || []) : [];
-            var wName = (typeof currentWard !== "undefined" && currentWard) ? currentWard : "現在の病棟";
-            lbl.innerText = wName + " (" + list.length + "名)";
-        }
+        updateWardBatchWardLabel();
     } else {
         paneSingle.style.display = "block";
         paneBatch.style.display = "none";
@@ -20483,7 +20501,8 @@ function startWardBatchFetch(fetchMode) {
     wardBatchState.stopRequested = false;
     wardBatchState.results = [];
     wardBatchState.filter = "all";
-    wardBatchState.wardName = (typeof currentWard !== "undefined" && currentWard) ? currentWard : "病棟";
+    wardBatchState.wardName = (typeof currentWard !== "undefined" && currentWard) ? resolveWardBatchDisplayName(currentWard) : "病棟";
+    updateWardBatchWardLabel();
 
     var btnStart = document.getElementById("btn-ws-batch-start");
     var btnRxOnly = document.getElementById("btn-ws-batch-rx-only");
