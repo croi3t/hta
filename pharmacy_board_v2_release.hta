@@ -638,6 +638,112 @@ body {
         line-height: 1.4;
     }
 
+    /* 病棟サマリ：投与期間カレンダー（実線ガントチャート＋外用/頓用中抜き点線バー） */
+    .ws-cal-cell {
+        padding: 0 !important;
+        text-align: center;
+        vertical-align: middle;
+        height: 28px;
+        position: relative;
+    }
+    .ws-cal-wrap {
+        position: relative;
+        width: 100%;
+        height: 24px;
+        line-height: 24px;
+        text-align: center;
+    }
+    .ws-cal-solid {
+        position: absolute;
+        top: 6px;
+        height: 12px;
+        left: 0;
+        right: 0;
+        z-index: 1;
+        box-sizing: border-box;
+    }
+    .ws-cal-solid.ws-cal-start-cap {
+        left: 3px;
+        border-top-left-radius: 6px;
+        border-bottom-left-radius: 6px;
+    }
+    .ws-cal-solid.ws-cal-end-cap {
+        right: 3px;
+        border-top-right-radius: 3px;
+        border-bottom-right-radius: 3px;
+        border-right-width: 3px;
+        border-right-style: solid;
+    }
+    .ws-cal-dashed {
+        position: absolute;
+        top: 6px;
+        height: 12px;
+        left: 0;
+        right: 0;
+        z-index: 1;
+        box-sizing: border-box;
+        border-top-width: 2px;
+        border-top-style: dashed;
+        border-bottom-width: 2px;
+        border-bottom-style: dashed;
+    }
+    .ws-cal-dashed.ws-cal-start-cap {
+        left: 3px;
+        border-left-width: 2px;
+        border-left-style: dashed;
+        border-top-left-radius: 5px;
+        border-bottom-left-radius: 5px;
+    }
+    .ws-cal-dashed.ws-cal-end-cap {
+        right: 3px;
+        border-right-width: 3px;
+        border-right-style: solid;
+        border-top-right-radius: 3px;
+        border-bottom-right-radius: 3px;
+    }
+    .ws-cal-badge {
+        position: relative;
+        z-index: 3;
+        display: inline-block;
+        min-width: 18px;
+        height: 18px;
+        line-height: 18px;
+        padding: 0 3px;
+        border-radius: 9px;
+        color: #fff;
+        font-size: 10px !important;
+        font-weight: bold;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+        vertical-align: middle;
+        box-sizing: border-box;
+    }
+    .ws-cal-badge-sq {
+        border-radius: 4px;
+    }
+    .ws-cal-badge-cont {
+        border-radius: 3px 9px 9px 3px;
+        font-size: 9px !important;
+        padding: 0 2px;
+    }
+    .ws-cal-badge-sq.ws-cal-badge-cont {
+        border-radius: 3px 4px 4px 3px;
+    }
+    .ws-cal-badge-future {
+        background: #fff !important;
+        border-width: 1.5px;
+        border-style: dashed;
+        box-shadow: none;
+        height: 17px;
+        line-height: 15px;
+    }
+    .ws-cal-cont-right {
+        position: relative;
+        z-index: 3;
+        font-size: 11px !important;
+        font-weight: bold;
+        line-height: 24px;
+    }
+
 </style>
 <script type="text/javascript">
 // ============================================================
@@ -21220,6 +21326,83 @@ function buildWardRxCalendarHtml(opts) {
         }
     }
 
+    function calcCalDaysInclusive(s, e) {
+        if (!s || !e) return 1;
+        var p1 = String(s).replace(/-/g, "/").split("/");
+        var p2 = String(e).replace(/-/g, "/").split("/");
+        if (p1.length < 3 || p2.length < 3) return 1;
+        var d1 = new Date(parseInt(p1[0], 10), parseInt(p1[1], 10) - 1, parseInt(p1[2], 10));
+        var d2 = new Date(parseInt(p2[0], 10), parseInt(p2[1], 10) - 1, parseInt(p2[2], 10));
+        var diff = Math.round((d2.getTime() - d1.getTime()) / 86400000) + 1;
+        return (diff > 0) ? diff : 1;
+    }
+
+    // 頓用・外用の共通中抜き点線カラーパレット
+    var DASHED_PALETTE_TONYO = {
+        pastBadge: "#7b1fa2", futureBadge: "#8e24aa",
+        pastLine: "#ab47bc", futureLine: "#ce93d8",
+        pastBg: "#f3e5f5", futureBg: "#faf2fc",
+        endCap: "#4a148c"
+    };
+    var DASHED_PALETTE_TONYO_JISSHI = {
+        pastBadge: "#4a148c", futureBadge: "#6a1b9a",
+        pastLine: "#7b1fa2", futureLine: "#ba68c8",
+        pastBg: "#ede7f6", futureBg: "#f6f2fc",
+        endCap: "#311b92"
+    };
+    var DASHED_PALETTE_GAIYO = {
+        pastBadge: "#00796b", futureBadge: "#00897b",
+        pastLine: "#26a69a", futureLine: "#80cbc4",
+        pastBg: "#e0f2f1", futureBg: "#f2faf9",
+        endCap: "#004d40"
+    };
+
+    // スパン一覧から日付ごとのマーク辞書を生成（開始日昇順で描画し切替・重なりを正確に表現）
+    function buildMarksFromSpans(spans) {
+        var marks = {};
+        if (!spans || spans.length === 0) return marks;
+        spans.sort(function(a, b) {
+            if (a.start !== b.start) return (a.start < b.start) ? -1 : 1;
+            var ja = a.isJisshi ? 1 : 0;
+            var jb = b.isJisshi ? 1 : 0;
+            if (ja !== jb) return ja - jb;
+            return (a.end < b.end) ? -1 : ((a.end > b.end) ? 1 : 0);
+        });
+        for (var si = 0; si < spans.length; si++) {
+            var sp = spans[si];
+            var s = sp.start, e = sp.end;
+            if (!s || !e || e < calStart || s > calEnd) continue;
+            var days = sp.days || calcCalDaysInclusive(s, e);
+            var cur = (s < calStart) ? calStart : s;
+            var end = (e > calEnd) ? calEnd : e;
+            var guard = 0;
+            while (cur <= end && guard < 35) {
+                if (calDateIndex.hasOwnProperty(cur)) {
+                    var prevMk = marks[cur];
+                    // 既に [実施]/[実施済] が入っている日は通常頓用/外用で上書きしない
+                    if (!(prevMk && prevMk.isJisshi && !sp.isJisshi)) {
+                        marks[cur] = {
+                            days: days,
+                            isStartInRange: (cur === s),
+                            isContinuedFromBefore: (cur === calStart && s < calStart),
+                            isEndInRange: (cur === e),
+                            isContinuedAfter: (cur === calEnd && e > calEnd),
+                            isSingle: (s === e),
+                            isDashedType: !!sp.isDashedType,
+                            isJisshi: !!sp.isJisshi,
+                            badgeLbl: sp.badgeLbl || "",
+                            dashedPalette: sp.dashedPalette || null,
+                            tip: cur.slice(5) + " " + sp.tipBase
+                        };
+                    }
+                }
+                cur = addSummaryDaysStr(cur, 1);
+                guard++;
+            }
+        }
+        return marks;
+    }
+
     // 1. 処方薬（入院中）・院外/前回退院（参考）・注射薬を行ごとに集約
     function collectOrderRows(orders, mode) {
         // mode: "inhosp" | "ref" | "chusha"
@@ -21271,11 +21454,12 @@ function buildWardRxCalendarHtml(opts) {
                     if (!dName) continue;
                     var isTonyo = isWardRpTonyo(rp, dName, rawUsage, isChusha);
                     var subCat = (typeof detectSummaryRpSubCategory === "function") ? detectSummaryRpSubCategory(isChusha ? "0031" : "0011", dName, rawUsage) : "";
-                    var isGaiyo = (!isTonyo && (subCat === "外用" || !!rp.isGaiyo));
+                    var isGaiyo = (!isTonyo && !isChusha && (subCat === "外用" || !!rp.isGaiyo));
+                    var isDashedKind = (isTonyo || isGaiyo);
 
-                    // 頓用の有効期限：通常頓用は開始日から30日後まで、実施/実施済は当日のみ
+                    // 頓用・外用ともに通常は開始日から30日後まで有効、[実施]/[実施済]は当日のみ
                     var effEnd = eDate;
-                    if (isTonyo) {
+                    if (isDashedKind) {
                         effEnd = isJisshi ? sDate : addSummaryDaysStr(sDate, 30);
                     }
                     // カレンダー範囲に1日も重ならないオーダは除外
@@ -21293,7 +21477,8 @@ function buildWardRxCalendarHtml(opts) {
                             isGaiyo: isGaiyo,
                             isRef: isRefMode,
                             cmp: isRefMode ? null : (cmpMap[dName] || cmpMap[rawDrugName] || null),
-                            marks: {} // dateStr -> { sym, tip, isTonyo, isJisshi, isBar }
+                            spans: [],
+                            marks: {}
                         };
                         rowList.push(rowMap[rKey]);
                     }
@@ -21304,69 +21489,31 @@ function buildWardRxCalendarHtml(opts) {
                         entry.latestKindTag = isJisshi ? kindTag : (isTonyo ? "頓用" : (isGaiyo ? "外用" : (kindTag || entry.latestKindTag)));
                     }
 
-                    // 期間内の各日にプロット
-                    if (isTonyo) {
-                        if (isJisshi) {
-                            // [実施]/[実施済] の頓用は当日1日のみ ＊
-                            if (calDateIndex.hasOwnProperty(sDate)) {
-                                entry.marks[sDate] = {
-                                    sym: "＊",
-                                    tip: sDate.slice(5) + " [" + (kindTag || "実施済") + "] " + dName + " / " + (cleanUsage || rawUsage),
-                                    isTonyo: true,
-                                    isJisshi: true,
-                                    isBar: false
-                                };
-                            }
-                        } else {
-                            // 通常頓用は開始日〜30日後まで ＊
-                            var tCur = (sDate < calStart) ? calStart : sDate;
-                            var tEnd = (effEnd > calEnd) ? calEnd : effEnd;
-                            var tGuard = 0;
-                            while (tCur <= tEnd && tGuard < 35) {
-                                if (calDateIndex.hasOwnProperty(tCur) && !(entry.marks[tCur] && entry.marks[tCur].isJisshi)) {
-                                    entry.marks[tCur] = {
-                                        sym: "＊",
-                                        tip: tCur.slice(5) + " [頓用: " + sDate.slice(5) + "〜30日有効] " + dName + " / " + (cleanUsage || rawUsage),
-                                        isTonyo: true,
-                                        isJisshi: false,
-                                        isBar: false
-                                    };
-                                }
-                                tCur = addSummaryDaysStr(tCur, 1);
-                                tGuard++;
-                            }
-                        }
-                    } else if (isGaiyo) {
-                        if (calDateIndex.hasOwnProperty(sDate)) {
-                            entry.marks[sDate] = {
-                                sym: "⇒",
-                                tip: sDate.slice(5) + " [外用" + (kindTag ? "/" + kindTag : "") + "] " + dName + " / " + (cleanUsage || rawUsage),
-                                isTonyo: false,
-                                isJisshi: false,
-                                isBar: true
-                            };
-                        }
+                    var spDays = calcCalDaysInclusive(sDate, effEnd);
+                    var tipBase = "";
+                    if (isDashedKind) {
+                        var dkLabel = isTonyo ? "頓用" : "外用";
+                        var dkSuffix = isJisshi ? ("[" + (kindTag || "実施済") + "・当日のみ]") : ("[" + dkLabel + ": " + sDate.slice(5) + "〜30日有効]");
+                        tipBase = dkSuffix + " " + dName + " / " + (cleanUsage || rawUsage);
                     } else {
-                        var curD = (sDate < calStart) ? calStart : sDate;
-                        var endD = (eDate > calEnd) ? calEnd : eDate;
-                        var guard = 0;
-                        while (curD <= endD && guard < 31) {
-                            if (calDateIndex.hasOwnProperty(curD)) {
-                                var isLastOfOrder = (curD === eDate);
-                                entry.marks[curD] = {
-                                    sym: isLastOfOrder ? "⇒" : "━",
-                                    tip: curD.slice(5) + " " + dName + " / " + (cleanUsage || rawUsage) + " (" + sDate.slice(5) + "〜" + eDate.slice(5) + (kindTag ? " [" + kindTag + "]" : "") + ")",
-                                    isTonyo: false,
-                                    isJisshi: false,
-                                    isBar: true
-                                };
-                            }
-                            curD = addSummaryDaysStr(curD, 1);
-                            guard++;
-                        }
+                        tipBase = dName + " / " + (cleanUsage || rawUsage) + " (" + sDate.slice(5) + "〜" + effEnd.slice(5) + "・" + spDays + "日分" + (kindTag ? " [" + kindTag + "]" : "") + ")";
                     }
+
+                    entry.spans.push({
+                        start: sDate,
+                        end: effEnd,
+                        days: spDays,
+                        isDashedType: isDashedKind,
+                        isJisshi: isJisshi,
+                        badgeLbl: isTonyo ? "屯" : (isGaiyo ? "外" : ""),
+                        dashedPalette: isTonyo ? (isJisshi ? DASHED_PALETTE_TONYO_JISSHI : DASHED_PALETTE_TONYO) : (isGaiyo ? DASHED_PALETTE_GAIYO : null),
+                        tipBase: tipBase
+                    });
                 }
             }
+        }
+        for (var rli = 0; rli < rowList.length; rli++) {
+            rowList[rli].marks = buildMarksFromSpans(rowList[rli].spans);
         }
         var prioMap = { stopped: 1, changed: 2, added: 3, unchanged: 4 };
         rowList.sort(function(a, b) {
@@ -21386,43 +21533,41 @@ function buildWardRxCalendarHtml(opts) {
     var jisanRows = [];
     for (var ji = 0; ji < jisanList.length; ji++) {
         var jItem = jisanList[ji];
-        var jMarks = {};
+        var jSpans = [];
         var jStart = jItem.startDate || "";
         var jEnd = jItem.endDate || jStart;
         if (jItem.isGaiyo) {
             if (jStart) {
-                var gc = (jStart < calStart) ? calStart : jStart;
-                var ge = (todayStr < calEnd) ? todayStr : calEnd;
-                var gg = 0;
-                while (gc <= ge && gg < 31) {
-                    if (calDateIndex.hasOwnProperty(gc)) {
-                        jMarks[gc] = {
-                            sym: (gc === todayStr) ? "⇒" : "━",
-                            tip: gc.slice(5) + " [持参外用継続] " + jItem.name,
-                            isBar: true
-                        };
-                    }
-                    gc = addSummaryDaysStr(gc, 1);
-                    gg++;
+                var jgEnd = jItem.endDate || addSummaryDaysStr(jStart, 30);
+                // 30日超えで継続中の持参外用はカレンダー右端の先まで継続表示
+                if (!jItem.endDate && todayStr > jgEnd) {
+                    jgEnd = addSummaryDaysStr(calEnd, 1);
                 }
+                jSpans.push({
+                    start: jStart,
+                    end: jgEnd,
+                    days: calcCalDaysInclusive(jStart, jgEnd),
+                    isDashedType: true,
+                    isJisshi: false,
+                    badgeLbl: "外",
+                    dashedPalette: DASHED_PALETTE_GAIYO,
+                    tipBase: "[持参外用] " + jItem.name + " / " + (jItem.inst || "") + " (" + jStart.slice(5) + "〜)"
+                });
             }
         } else if (jStart && jEnd) {
-            var jc = (jStart < calStart) ? calStart : jStart;
-            var je = (jEnd > calEnd) ? calEnd : jEnd;
-            var jg = 0;
-            while (jc <= je && jg < 31) {
-                if (calDateIndex.hasOwnProperty(jc)) {
-                    jMarks[jc] = {
-                        sym: (jc === jEnd) ? "⇒" : "━",
-                        tip: jc.slice(5) + " [持参薬] " + jItem.name + " / " + (jItem.inst || "") + " (" + jStart.slice(5) + "〜" + jEnd.slice(5) + ")",
-                        isBar: true
-                    };
-                }
-                jc = addSummaryDaysStr(jc, 1);
-                jg++;
-            }
+            var jDays = (jItem.days && parseInt(jItem.days, 10) > 0) ? parseInt(jItem.days, 10) : calcCalDaysInclusive(jStart, jEnd);
+            jSpans.push({
+                start: jStart,
+                end: jEnd,
+                days: jDays,
+                isDashedType: false,
+                isJisshi: false,
+                badgeLbl: "",
+                dashedPalette: null,
+                tipBase: "[持参薬] " + jItem.name + " / " + (jItem.inst || "") + " (" + jStart.slice(5) + "〜" + jEnd.slice(5) + "・" + jDays + "日分)"
+            });
         }
-        jisanRows.push({ item: jItem, marks: jMarks });
+        jisanRows.push({ item: jItem, marks: buildMarksFromSpans(jSpans) });
     }
 
     if (rxRows.length === 0 && jisanRows.length === 0 && chRows.length === 0 && refRows.length === 0 && unresumedList.length === 0) {
@@ -21431,26 +21576,28 @@ function buildWardRxCalendarHtml(opts) {
 
     // 凡例・サイクル説明バー（オーダ上の処方期間である旨を明記）
     var srcNote = (teikiSource === "inferred") ? " (自動推定)" : "";
-    var html = '<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px; padding:4px 8px; background:#f8fafc; border:1px solid #e0e0e0; border-radius:4px; font-size:10px; color:#444;">' +
+    var html = '<div style="margin-bottom:5px; padding:5px 8px; background:#f8fafc; border:1px solid #e0e0e0; border-radius:4px; font-size:10px; color:#444; line-height:1.85;">' +
         '<div>' +
             '<span style="font-weight:bold; color:#1565c0;">📅 サイクル比較:</span> ' +
             '前(' + cyc.prevStart.slice(5) + '〜' + cyc.prevEnd.slice(5) + ') vs 今(' + cyc.thisStart.slice(5) + '〜' + cyc.thisEnd.slice(5) + ') ' +
             '<span style="background:#ffebee; color:#c62828; border:1px solid #ef9a9a; padding:0 5px; border-radius:3px; font-weight:bold; margin-left:4px;">■ 赤線: 定期開始(' + escapeHtml(cyc.dowLabel) + '曜' + srcNote + ')</span>' +
             '<span style="color:#78909c; margin-left:6px;">※オーダ上の処方期間（実施・中止反映とは異なる場合あり）</span>' +
         '</div>' +
-        '<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">' +
-            '<span><b style="color:#1565c0; background:#e3f2fd; padding:0 3px; border-radius:2px;">━⇒</b> 処方期間</span>' +
-            '<span><b style="color:#8e24aa;">＊</b> 頓用(30日/実施済は当日)</span>' +
-            '<span style="border:1.5px solid #fb8c00; background:#fffde7; padding:0 4px; border-radius:2px; font-weight:bold; color:#e65100;">本日(' + todayStr.slice(5) + ')</span>' +
+        '<div style="margin-top:2px;">' +
+            '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span class="ws-cal-badge" style="background:#1565c0; height:15px; line-height:15px;">7</span> 開始(日数) / <span class="ws-cal-badge ws-cal-badge-future" style="color:#1976d2; border-color:#1976d2; height:15px; line-height:12px;">7</span> 未来開始</span>' +
+            '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span class="ws-cal-badge ws-cal-badge-cont" style="background:#1565c0; height:15px; line-height:15px;">«30</span> 前から継続</span>' +
+            '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span style="display:inline-block; width:14px; height:10px; background:#42a5f5; vertical-align:middle; border-radius:2px 0 0 2px;"></span><span style="display:inline-block; width:14px; height:10px; background:#bbdefb; border-right:3px solid #1565c0; vertical-align:middle; border-radius:0 2px 2px 0;"></span> 内服・持参・注射(濃=本日迄/淡=未来)</span>' +
+            '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span class="ws-cal-badge ws-cal-badge-sq" style="background:#00796b; height:15px; line-height:15px;">外</span><span class="ws-cal-badge ws-cal-badge-sq" style="background:#7b1fa2; height:15px; line-height:15px; margin-left:2px;">屯</span><span style="display:inline-block; width:18px; height:10px; background:#e0f2f1; border-top:2px dashed #26a69a; border-bottom:2px dashed #26a69a; border-right:3px solid #004d40; vertical-align:middle; margin-left:2px;"></span> 外用・頓用(30日/実施済は当日)</span>' +
+            '<span style="display:inline-block; border:1.5px solid #fb8c00; background:#fffde7; padding:0 4px; border-radius:2px; font-weight:bold; color:#e65100; vertical-align:middle;">本日(' + todayStr.slice(5) + ')</span>' +
         '</div>' +
         '</div>';
 
     // テーブル開始
     html += '<div style="overflow-x:auto;">' +
-        '<table style="width:100%; border-collapse:collapse; font-size:11px; background:#fff;">' +
+        '<table style="width:100%; border-collapse:collapse; font-size:11px; background:#fff; table-layout:fixed;">' +
         '<thead><tr style="background:#eceff1; color:#263238;">' +
-        '<th style="min-width:170px; width:26%; padding:4px 6px; text-align:left; border:1px solid #cfd8dc;">薬品名 / 用法</th>' +
-        '<th style="min-width:96px; width:13%; padding:4px 4px; text-align:center; border:1px solid #cfd8dc;">判定 / 残日数</th>';
+        '<th style="min-width:165px; width:24%; padding:4px 6px; text-align:left; border:1px solid #cfd8dc;">薬品名 / 用法</th>' +
+        '<th style="min-width:92px; width:12%; padding:4px 4px; text-align:center; border:1px solid #cfd8dc;">判定 / 残日数</th>';
 
     for (var h = 0; h < calDates.length; h++) {
         var cd = calDates[h];
@@ -21460,7 +21607,7 @@ function buildWardRxCalendarHtml(opts) {
         var thBdrR = cd.isToday ? "2px solid #fb8c00" : "1px solid #cfd8dc";
         var thBdrT = cd.isToday ? "2px solid #fb8c00" : "1px solid #cfd8dc";
         var redBar = cd.isTeikiStart ? '<div style="height:4px; background:#e53935; margin:2px 1px 0 1px; border-radius:1px;" title="定期処方開始曜日 (' + cd.dowLbl + ')"></div>' : '<div style="height:4px; margin-top:2px;"></div>';
-        html += '<th style="width:3.5%; min-width:26px; padding:3px 1px 2px 1px; text-align:center; font-size:10px; line-height:1.15; color:' + dCol + '; background:' + thBg + '; border-top:' + thBdrT + '; border-left:' + thBdrL + '; border-right:' + thBdrR + '; border-bottom:1px solid #cfd8dc; white-space:nowrap;">' +
+        html += '<th style="width:3.76%; min-width:26px; padding:3px 1px 2px 1px; text-align:center; font-size:10px; line-height:1.15; color:' + dCol + '; background:' + thBg + '; border-top:' + thBdrT + '; border-left:' + thBdrL + '; border-right:' + thBdrR + '; border-bottom:1px solid #cfd8dc; white-space:nowrap;">' +
             cd.mmdd + '<br>(' + cd.dowLbl + ')' + redBar + '</th>';
     }
     html += '</tr></thead><tbody>';
@@ -21469,29 +21616,106 @@ function buildWardRxCalendarHtml(opts) {
         return '<tr style="background:' + bg + '; color:' + fg + ';"><td colspan="' + (calDates.length + 2) + '" style="padding:3px 8px; font-size:11px; font-weight:bold; border:1px solid ' + bdr + ';">' + labelHtml + '</td></tr>';
     }
 
-    function renderDateCells(marks, symPastCol, symFutureCol, barPastBg, barFutureBg, rowBgDefault, isMissingRow) {
+    function renderDateCells(marks, palette, rowBgDefault, isMissingRow) {
         var cHtml = "";
         for (var ci2 = 0; ci2 < calDates.length; ci2++) {
             var cd2 = calDates[ci2];
             var mk = marks[cd2.str];
-            var cellBg = cd2.isToday ? "#fffde7" : (isMissingRow && cd2.str >= cyc.thisStart && cd2.str <= cyc.thisEnd ? "#fff5f5" : rowBgDefault);
+            var cellBg = cd2.isToday ? "#fffde7" : (isMissingRow && cd2.str >= cyc.thisStart && cd2.str <= cyc.thisEnd ? "#fff2f2" : rowBgDefault);
             var bL = cd2.isToday ? "2px solid #fb8c00" : (cd2.isTeikiStart ? "1px solid #ef9a9a" : "1px solid #e0e0e0");
             var bR = cd2.isToday ? "2px solid #fb8c00" : "1px solid #e0e0e0";
             var content = "";
             var tipAttr = "";
             if (mk) {
-                if (mk.isBar && !cd2.isToday) {
-                    cellBg = cd2.isPastOrToday ? barPastBg : barFutureBg;
-                }
-                var symCol = mk.isTonyo ? (mk.isJisshi ? "#4a148c" : "#9c27b0") : (cd2.isPastOrToday ? symPastCol : symFutureCol);
-                var symSize = mk.isTonyo ? "13px" : "12px";
-                content = '<span style="color:' + symCol + '; font-size:' + symSize + '; font-weight:bold; line-height:1;">' + mk.sym + '</span>';
                 tipAttr = ' title="' + escapeHtml(mk.tip || "") + '"';
+                if (mk.isDashedType) {
+                    // 外用・頓用：中抜き点線バー（[実施]/[実施済]は当日1日のみバッジ）
+                    var dp = mk.dashedPalette || DASHED_PALETTE_TONYO;
+                    var dbCol = cd2.isPastOrToday ? dp.pastBadge : dp.futureBadge;
+                    var dlCol = cd2.isPastOrToday ? dp.pastLine  : dp.futureLine;
+                    var dbgCol = cd2.isPastOrToday ? dp.pastBg   : dp.futureBg;
+                    var bLbl = mk.badgeLbl || "屯";
+                    if (mk.isSingle || mk.isJisshi) {
+                        var dsCls = cd2.isPastOrToday ? "ws-cal-badge ws-cal-badge-sq" : "ws-cal-badge ws-cal-badge-sq ws-cal-badge-future";
+                        var dsSt = cd2.isPastOrToday ? ("background:" + dbCol + ";") : ("color:" + dbCol + "; border-color:" + dbCol + ";");
+                        content = '<div class="ws-cal-wrap"><span class="' + dsCls + '" style="' + dsSt + '">' + escapeHtml(bLbl) + '</span></div>';
+                    } else {
+                        var boxCls = "ws-cal-dashed";
+                        if (mk.isStartInRange) boxCls += " ws-cal-start-cap";
+                        if (mk.isEndInRange)   boxCls += " ws-cal-end-cap";
+                        var boxSt = "background:" + dbgCol + "; border-top-color:" + dlCol + "; border-bottom-color:" + dlCol + ";";
+                        if (mk.isStartInRange) boxSt += " border-left-color:" + dlCol + ";";
+                        if (mk.isEndInRange)   boxSt += " border-right-color:" + dp.endCap + ";";
+                        var dInner = "";
+                        if (mk.isStartInRange) {
+                            if (cd2.isPastOrToday) {
+                                dInner = '<span class="ws-cal-badge ws-cal-badge-sq" style="background:' + dbCol + ';">' + escapeHtml(bLbl) + '</span>';
+                            } else {
+                                dInner = '<span class="ws-cal-badge ws-cal-badge-sq ws-cal-badge-future" style="color:' + dbCol + '; border-color:' + dbCol + ';">' + escapeHtml(bLbl) + '</span>';
+                            }
+                        } else if (mk.isContinuedFromBefore) {
+                            dInner = '<span class="ws-cal-badge ws-cal-badge-sq ws-cal-badge-cont" style="background:' + dbCol + ';">«' + escapeHtml(bLbl) + '</span>';
+                        } else if (mk.isContinuedAfter) {
+                            dInner = '<span class="ws-cal-cont-right" style="color:' + dp.endCap + ';">▸</span>';
+                        }
+                        content = '<div class="ws-cal-wrap"><div class="' + boxCls + '" style="' + boxSt + '"></div>' + dInner + '</div>';
+                    }
+                } else {
+                    // 内服・持参薬・注射：実線バー（過去〜本日＝濃色、未来日＝淡色、未来開始＝点線枠バッジ）
+                    var badgeCol = cd2.isPastOrToday ? palette.pastBadge : palette.futureBadge;
+                    var barCol   = cd2.isPastOrToday ? palette.pastBar   : palette.futureBar;
+                    var endCapCol = cd2.isPastOrToday ? palette.pastEndCap : palette.futureEndCap;
+                    if (mk.isSingle) {
+                        var sCls = cd2.isPastOrToday ? "ws-cal-badge" : "ws-cal-badge ws-cal-badge-future";
+                        var sSt  = cd2.isPastOrToday ? ("background:" + badgeCol + ";") : ("color:" + badgeCol + "; border-color:" + badgeCol + ";");
+                        content = '<div class="ws-cal-wrap"><span class="' + sCls + '" style="' + sSt + '">1</span></div>';
+                    } else {
+                        var solidCls = "ws-cal-solid";
+                        if (mk.isStartInRange) solidCls += " ws-cal-start-cap";
+                        if (mk.isEndInRange)   solidCls += " ws-cal-end-cap";
+                        var solidSt = "background:" + barCol + ";";
+                        if (mk.isEndInRange) solidSt += " border-right-color:" + endCapCol + ";";
+                        var inner = "";
+                        if (mk.isStartInRange) {
+                            if (cd2.isPastOrToday) {
+                                inner = '<span class="ws-cal-badge" style="background:' + badgeCol + ';">' + mk.days + '</span>';
+                            } else {
+                                inner = '<span class="ws-cal-badge ws-cal-badge-future" style="color:' + badgeCol + '; border-color:' + badgeCol + ';">' + mk.days + '</span>';
+                            }
+                        } else if (mk.isContinuedFromBefore) {
+                            inner = '<span class="ws-cal-badge ws-cal-badge-cont" style="background:' + badgeCol + ';">«' + mk.days + '</span>';
+                        } else if (mk.isContinuedAfter) {
+                            inner = '<span class="ws-cal-cont-right" style="color:' + endCapCol + ';">▸</span>';
+                        }
+                        content = '<div class="ws-cal-wrap"><div class="' + solidCls + '" style="' + solidSt + '"></div>' + inner + '</div>';
+                    }
+                }
             }
-            cHtml += '<td' + tipAttr + ' style="padding:2px 0; text-align:center; vertical-align:middle; background:' + cellBg + '; border-top:1px solid #e0e0e0; border-bottom:1px solid #e0e0e0; border-left:' + bL + '; border-right:' + bR + ';">' + content + '</td>';
+            cHtml += '<td class="ws-cal-cell"' + tipAttr + ' style="background:' + cellBg + '; border-top:1px solid #e0e0e0; border-bottom:1px solid #e0e0e0; border-left:' + bL + '; border-right:' + bR + ';">' + content + '</td>';
         }
         return cHtml;
     }
+
+    var PALETTE_RX = {
+        pastBadge: "#1565c0", futureBadge: "#1976d2",
+        pastBar: "#42a5f5", futureBar: "#bbdefb",
+        pastEndCap: "#0d47a1", futureEndCap: "#1565c0"
+    };
+    var PALETTE_JISAN = {
+        pastBadge: "#2e7d32", futureBadge: "#388e3c",
+        pastBar: "#66bb6a", futureBar: "#c8e6c9",
+        pastEndCap: "#1b5e20", futureEndCap: "#2e7d32"
+    };
+    var PALETTE_CHUSHA = {
+        pastBadge: "#00695c", futureBadge: "#00897b",
+        pastBar: "#26a69a", futureBar: "#b2dfdb",
+        pastEndCap: "#004d40", futureEndCap: "#00695c"
+    };
+    var PALETTE_REF = {
+        pastBadge: "#6a1b9a", futureBadge: "#7b1fa2",
+        pastBar: "#ab47bc", futureBar: "#e1bee7",
+        pastEndCap: "#4a148c", futureEndCap: "#6a1b9a"
+    };
 
     function buildKindMiniTag(tag) {
         if (!tag) return "";
@@ -21528,7 +21752,7 @@ function buildWardRxCalendarHtml(opts) {
                     (rr.usage ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(rr.usage) + '</div>' : '') +
                 '</td>' +
                 '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + rowBg + '; text-align:center; vertical-align:middle;">' + stHtml + '</td>' +
-                renderDateCells(rr.marks, "#1565c0", "#42a5f5", "#e3f2fd", "#f1f8ff", rowBg, isStopped) +
+                renderDateCells(rr.marks, PALETTE_RX, rowBg, isStopped) +
                 '</tr>';
         }
     }
@@ -21555,7 +21779,7 @@ function buildWardRxCalendarHtml(opts) {
                     (ji0.inst ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(ji0.inst) + '</div>' : '') +
                 '</td>' +
                 '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + jBg + '; text-align:center; vertical-align:middle;">' + jStatusCell + '</td>' +
-                renderDateCells(jr.marks, "#2e7d32", "#66bb6a", "#e8f5e9", "#f1f8e9", jBg, false) +
+                renderDateCells(jr.marks, PALETTE_JISAN, jBg, false) +
                 '</tr>';
         }
     }
@@ -21574,7 +21798,7 @@ function buildWardRxCalendarHtml(opts) {
                     (cr0.usage ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(cr0.usage) + '</div>' : '') +
                 '</td>' +
                 '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + cBg + '; text-align:center; vertical-align:middle;">' + cStHtml + '</td>' +
-                renderDateCells(cr0.marks, "#00695c", "#26a69a", "#e0f2f1", "#f0fdfa", cBg, false) +
+                renderDateCells(cr0.marks, PALETTE_CHUSHA, cBg, false) +
                 '</tr>';
         }
     }
@@ -21590,7 +21814,7 @@ function buildWardRxCalendarHtml(opts) {
                     (rfr.usage ? '<div style="font-size:10px; color:#777; line-height:1.2;">' + escapeHtml(rfr.usage) + '</div>' : '') +
                 '</td>' +
                 '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:#fcfaff; text-align:center; vertical-align:middle;"><span style="font-size:10px; color:#7b1fa2;">参考</span></td>' +
-                renderDateCells(rfr.marks, "#7b1fa2", "#ab47bc", "#f3e5f5", "#faf5ff", "#fcfaff", false) +
+                renderDateCells(rfr.marks, PALETTE_REF, "#fcfaff", false) +
                 '</tr>';
         }
     }
