@@ -821,6 +821,7 @@ function generateAbbreviation() {}
                     <div style="display:flex; align-items:center; gap:3px;">
                         <span>期限:</span>
                         <button class="btn" onclick="openCustomDatePicker(this)" id="btn-todo-deadline" disabled style="padding:4px 8px; background-color:#17a2b8; color:white; font-size:11px;" title="カレンダーから期限を設定します">&#128197; 選択</button>
+                        <button class="btn" onclick="setTodoDeadlineToday()" id="btn-todo-deadline-today" disabled style="padding:4px 8px; background-color:#f39c12; color:white; font-size:11px; font-weight:bold;" title="期限を当日（本日）に設定します">当日</button>
                         <span id="lbl-todo-deadline" style="font-weight:bold; color:#d9534f; display:none;"></span>
                     </div>
                     <div style="display:flex; align-items:center; gap:3px;">
@@ -849,8 +850,9 @@ function generateAbbreviation() {}
         <table id="tbl-todo">
             <thead>
                 <tr>
-                    <th width="40">✔</th>
-                    <th width="65%">タスク内容</th>
+                    <th width="26" style="text-align:center;" title="ドラッグ＆ドロップで並び替えできます">順</th>
+                    <th width="36">✔</th>
+                    <th width="62%">タスク内容</th>
                     <th width="20%">登録者 / 日時</th>
                     <th width="10%">操作</th>
                 </tr>
@@ -2928,6 +2930,33 @@ var DataManager = (function() {
                             }
                         }
                         break;
+                    case "REORDER_TODOS":
+                        if (appData.todos && data && data.orderedIds && data.orderedIds.length > 0) {
+                            var ordMap = {};
+                            for (var oi = 0; oi < data.orderedIds.length; oi++) {
+                                ordMap[String(data.orderedIds[oi])] = oi;
+                            }
+                            var reorderTs = txTs || new Date().getTime();
+                            // 対象ID群を appData.todos 内で指定順へ並べ替え、sortOrder を更新
+                            var targetSlots = [];
+                            var targetObjs = [];
+                            for (var ti = 0; ti < appData.todos.length; ti++) {
+                                var tid = String(appData.todos[ti].id);
+                                if (ordMap.hasOwnProperty(tid)) {
+                                    targetSlots.push(ti);
+                                    targetObjs.push(appData.todos[ti]);
+                                }
+                            }
+                            targetObjs.sort(function(a, b) {
+                                return ordMap[String(a.id)] - ordMap[String(b.id)];
+                            });
+                            for (var si = 0; si < targetSlots.length; si++) {
+                                targetObjs[si].sortOrder = si;
+                                targetObjs[si].sortOrderTs = reorderTs;
+                                appData.todos[targetSlots[si]] = targetObjs[si];
+                            }
+                        }
+                        break;
                     case "UPDATE_NOTE":
                         if (!appData.wardNotes) appData.wardNotes = {};
                         var wCode = data.wardCode || "99";
@@ -3512,6 +3541,16 @@ function perform3WayMerge(baseData, diskData, myData) {
                     if(m.done !== b.done) t.done = m.done;
                     if(m.deleted !== b.deleted) t.deleted = m.deleted;
                     if(m.text !== b.text) t.text = m.text;
+                    if(m.body !== b.body) t.body = m.body;
+                    if(m.deadline !== b.deadline) t.deadline = m.deadline;
+                    if(m.sortOrder !== b.sortOrder) {
+                        var mSoTs = m.sortOrderTs || 0;
+                        var dSoTs = t.sortOrderTs || 0;
+                        if (!dSoTs || mSoTs >= dSoTs) {
+                            t.sortOrder = m.sortOrder;
+                            t.sortOrderTs = mSoTs;
+                        }
+                    }
                 }
                 mergedTodos.push(t);
                 mergedTodoIds[t.id] = true;
@@ -3601,6 +3640,7 @@ var TodoUI = {
     currentTodoTab: "common",
     pendingDeadline: "",
     editingTodoId: null,
+    dragSrcTodoId: null,
 
     render: function() {
         if (typeof DataManager === "undefined") return;
@@ -3610,7 +3650,7 @@ var TodoUI = {
         if (!tbody) return;
 
         var todos = DataManager.appData.todos || [];
-        var activeHtml = "";
+        var activeList = [];
         var deletedHtml = "";
         
         for (var i = 0; i < todos.length; i++) {
@@ -3623,18 +3663,33 @@ var TodoUI = {
             if (t.deleted) {
                 deletedHtml += this.generateDeletedRowHtml(t);
             } else {
-                activeHtml += this.generateActiveRowHtml(t);
+                activeList.push({ todo: t, origIdx: i });
             }
         }
 
-        var emptyMsg = '<tr><td colspan="4" align="center" style="padding:20px; color:#999;">';
+        // sortOrder が設定されているタスクは昇順で安定ソート（未設定は元の順で末尾側）
+        activeList.sort(function(a, b) {
+            var ha = (typeof a.todo.sortOrder === "number");
+            var hb = (typeof b.todo.sortOrder === "number");
+            var sa = ha ? a.todo.sortOrder : (1000000 + a.origIdx);
+            var sb = hb ? b.todo.sortOrder : (1000000 + b.origIdx);
+            if (sa !== sb) return sa - sb;
+            return a.origIdx - b.origIdx;
+        });
+
+        var activeHtml = "";
+        for (var ai = 0; ai < activeList.length; ai++) {
+            activeHtml += this.generateActiveRowHtml(activeList[ai].todo);
+        }
+
+        var emptyMsg = '<tr><td colspan="5" align="center" style="padding:20px; color:#999;">';
         emptyMsg += 'このカテゴリのタスクはありません。</td></tr>';
         tbody.innerHTML = activeHtml || emptyMsg;
         
         if (tbodyDeleted) {
             if (deletedHtml) {
                 var hHtml = '<tr style="background:#eee; font-weight:bold;">';
-                hHtml += '<td colspan="4" style="padding:5px 10px; font-size:11px; color:#666;">';
+                hHtml += '<td colspan="5" style="padding:5px 10px; font-size:11px; color:#666;">';
                 hHtml += '▼ 削除済みのタスク (保存・同期後に完全に消去されます)</td></tr>';
                 tbodyDeleted.innerHTML = hHtml + deletedHtml;
             } else {
@@ -3736,8 +3791,9 @@ var TodoUI = {
             assigneeStr += '@' + escapeHtml(t.assignee) + '</span>';
         }
         
+        var tidStr = escapeHtml(String(t.id));
         var h = [];
-        h.push('<tr style="' + rowStyle + '">');
+        h.push('<tr id="todo-row-' + tidStr + '" style="' + rowStyle + '" ondragover="TodoUI.onDragOver(\'' + tidStr + '\', event)" ondragleave="TodoUI.onDragLeave(\'' + tidStr + '\', event)" ondrop="TodoUI.onDragDrop(\'' + tidStr + '\', event)">');
         var bodyHtml = "";
         if (t.body) {
             var fullBody = escapeHtml(t.body);
@@ -3747,10 +3803,17 @@ var TodoUI = {
             var escapedPreview = escapeHtml(preview);
             
             bodyHtml = '<div style="font-size:11px; color:#555; margin-top:4px;">' +
-                       '<span id="todo-preview-'+t.id+'" style="cursor:pointer; color:#0d6efd; text-decoration:underline;" onclick="document.getElementById(\'todo-full-'+t.id+'\').style.display=\'block\'; this.style.display=\'none\';">' + escapedPreview + ' (詳細)</span>' +
-                       '<div id="todo-full-'+t.id+'" style="display:none; white-space:pre-wrap; background:#f0f8ff; padding:4px; border-radius:3px; margin-top:2px; position:relative;">' + fullBody + 
+                       '<span id="todo-preview-'+t.id+'" style="cursor:pointer; color:#0d6efd; text-decoration:underline;" onclick="event.stopPropagation ? event.stopPropagation() : (window.event.cancelBubble=true); document.getElementById(\'todo-full-'+t.id+'\').style.display=\'block\'; this.style.display=\'none\';">' + escapedPreview + ' (詳細)</span>' +
+                       '<div id="todo-full-'+t.id+'" style="display:none; white-space:pre-wrap; background:#f0f8ff; padding:4px; border-radius:3px; margin-top:2px; position:relative;" onclick="event.stopPropagation ? event.stopPropagation() : (window.event.cancelBubble=true);">' + fullBody + 
                        '<span style="position:absolute; top:2px; right:4px; cursor:pointer; color:#999;" onclick="document.getElementById(\'todo-full-'+t.id+'\').style.display=\'none\'; document.getElementById(\'todo-preview-'+t.id+'\').style.display=\'inline\';">&#10005;</span></div>' +
                        '</div>';
+        }
+        // ドラッグハンドル列（「順」列のみドラッグ開始可能にしてテキスト・ボタン操作を妨げない）
+        var canDrag = (typeof isEditMode !== "undefined" && isEditMode);
+        if (canDrag) {
+            h.push('<td align="center" style="width:26px; padding:2px;"><span draggable="true" ondragstart="TodoUI.onDragStart(\'' + tidStr + '\', event)" ondragend="TodoUI.onDragEnd(event)" style="display:inline-block; width:100%; cursor:move; user-select:none; -ms-user-select:none; color:#00838f; font-weight:bold; font-size:15px; line-height:1.2;" title="ここをドラッグして上下に並び替え">⋮⋮</span></td>');
+        } else {
+            h.push('<td align="center" style="width:26px; padding:2px; color:#ccc; font-size:13px;" title="編集モード（ログイン中）で並び替えできます">⋮⋮</td>');
         }
         h.push('<td align="center"><input type="checkbox" ' + checked + ' onclick="TodoUI.toggleDone(\'' + t.id + '\')"></td>');
         h.push('<td style="cursor:pointer;" onclick="TodoUI.editTodo(\'' + t.id + '\')">');
@@ -3761,6 +3824,136 @@ var TodoUI = {
         h.push('<button class="btn" onclick="TodoUI.deleteTodo(\'' + t.id + '\')" style="background:#e74c3c; padding:2px 6px; color:white;" title="削除">✕</button>');
         h.push('</td></tr>');
         return h.join('');
+    },
+
+    onDragStart: function(id, evt) {
+        if (typeof isEditMode !== "undefined" && !isEditMode) return;
+        var e = evt || window.event;
+        this.dragSrcTodoId = String(id);
+        if (e && e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            try { e.dataTransfer.setData("text", "todo_" + id); } catch (ex) {}
+        }
+        var tr = document.getElementById("todo-row-" + id);
+        if (tr) tr.style.opacity = "0.45";
+    },
+
+    onDragOver: function(targetId, evt) {
+        if (!this.dragSrcTodoId) return;
+        var e = evt || window.event;
+        if (e.preventDefault) e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+        if (this.dragSrcTodoId === String(targetId)) return false;
+        var tr = document.getElementById("todo-row-" + targetId);
+        if (tr) {
+            var rect = tr.getBoundingClientRect ? tr.getBoundingClientRect() : null;
+            var isBelow = (rect && e.clientY) ? (e.clientY > (rect.top + rect.height / 2)) : false;
+            if (isBelow) {
+                tr.style.borderBottom = "2px solid #1976d2";
+                tr.style.borderTop = "";
+            } else {
+                tr.style.borderTop = "2px solid #1976d2";
+                tr.style.borderBottom = "";
+            }
+        }
+        return false;
+    },
+
+    onDragLeave: function(targetId, evt) {
+        if (!this.dragSrcTodoId) return;
+        var tr = document.getElementById("todo-row-" + targetId);
+        if (tr) {
+            tr.style.borderTop = "";
+            tr.style.borderBottom = "";
+        }
+    },
+
+    onDragDrop: function(targetId, evt) {
+        if (!this.dragSrcTodoId) return;
+        var e = evt || window.event;
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+        else if (window.event) window.event.cancelBubble = true;
+
+        var srcId = this.dragSrcTodoId;
+        var dstId = String(targetId);
+        this.dragSrcTodoId = null;
+
+        var tr = document.getElementById("todo-row-" + dstId);
+        var isBelow = false;
+        if (tr) {
+            var rect = tr.getBoundingClientRect ? tr.getBoundingClientRect() : null;
+            if (rect && e.clientY) isBelow = (e.clientY > (rect.top + rect.height / 2));
+            tr.style.borderTop = "";
+            tr.style.borderBottom = "";
+        }
+        this.onDragEnd(evt);
+        if (!srcId || srcId === dstId) return false;
+
+        var todos = (typeof DataManager !== "undefined" && DataManager.appData && DataManager.appData.todos) ? DataManager.appData.todos : [];
+        // 現在タブに表示中のアクティブToDoを現在の表示順で取得
+        var visible = [];
+        for (var i = 0; i < todos.length; i++) {
+            var t = todos[i];
+            if (t.archived || t.hardDeleted || t.deleted) continue;
+            if (!this.isMatchCurrentTab(t)) continue;
+            visible.push({ todo: t, origIdx: i });
+        }
+        visible.sort(function(a, b) {
+            var ha = (typeof a.todo.sortOrder === "number");
+            var hb = (typeof b.todo.sortOrder === "number");
+            var sa = ha ? a.todo.sortOrder : (1000000 + a.origIdx);
+            var sb = hb ? b.todo.sortOrder : (1000000 + b.origIdx);
+            if (sa !== sb) return sa - sb;
+            return a.origIdx - b.origIdx;
+        });
+
+        var srcPos = -1, dstPos = -1;
+        for (var v = 0; v < visible.length; v++) {
+            var vid = String(visible[v].todo.id);
+            if (vid === srcId) srcPos = v;
+            if (vid === dstId) dstPos = v;
+        }
+        if (srcPos === -1 || dstPos === -1 || srcPos === dstPos) return false;
+
+        var moved = visible.splice(srcPos, 1)[0];
+        var insertAt = dstPos;
+        if (srcPos < dstPos) {
+            insertAt = isBelow ? dstPos : (dstPos - 1);
+        } else {
+            insertAt = isBelow ? (dstPos + 1) : dstPos;
+        }
+        if (insertAt < 0) insertAt = 0;
+        if (insertAt > visible.length) insertAt = visible.length;
+        visible.splice(insertAt, 0, moved);
+
+        var orderedIds = [];
+        var nowTs = new Date().getTime();
+        for (var k = 0; k < visible.length; k++) {
+            visible[k].todo.sortOrder = k;
+            visible[k].todo.sortOrderTs = nowTs;
+            orderedIds.push(visible[k].todo.id);
+        }
+
+        if (typeof DataManager !== "undefined" && typeof DataManager.appendTransaction === "function") {
+            DataManager.appendTransaction("REORDER_TODOS", { orderedIds: orderedIds });
+        }
+        this.render();
+        if (typeof autoSave === "function") autoSave();
+        return false;
+    },
+
+    onDragEnd: function(evt) {
+        this.dragSrcTodoId = null;
+        var tbody = document.getElementById("tbody-todo");
+        if (tbody) {
+            var trs = tbody.getElementsByTagName("tr");
+            for (var i = 0; i < trs.length; i++) {
+                trs[i].style.opacity = "1.0";
+                trs[i].style.borderTop = "";
+                trs[i].style.borderBottom = "";
+            }
+        }
     },
 
     generateDeletedRowHtml: function(t) {
@@ -3774,6 +3967,7 @@ var TodoUI = {
             bodyHtml = '<div style="font-size:11px; margin-top:2px;" title="' + escapeHtml(t.body) + '">' + escapeHtml(preview) + '</div>';
         }
         h.push('<tr style="background-color:#f9f9f9; color:#999; text-decoration:line-through;">');
+        h.push('<td align="center">-</td>');
         h.push('<td align="center">-</td>');
         h.push('<td><div style="font-weight:bold;">' + statusLabel + ' ' + escapeHtml(t.text) + '</div>' + bodyHtml + '</td>');
         h.push('<td style="font-size:11px;">' + escapeHtml(t.author || "") + '</td>');
@@ -3906,10 +4100,13 @@ var TodoUI = {
         if (btnCancel) btnCancel.style.display = "inline-block";
         if (selAssignee && t.assignee) selAssignee.value = t.assignee;
         
+        var lbl = document.getElementById("lbl-todo-deadline");
         if (t.deadline) {
             this.pendingDeadline = t.deadline;
-            var lbl = document.getElementById("lbl-todo-deadline");
             if (lbl) { lbl.innerText = "[" + this.pendingDeadline + "]"; lbl.style.display = "inline"; }
+        } else {
+            this.pendingDeadline = "";
+            if (lbl) { lbl.innerText = ""; lbl.style.display = "none"; }
         }
     },
 
@@ -3977,6 +4174,17 @@ var TodoUI = {
             var chkNotify = document.getElementById("chk-todo-notify-done");
             var notifyOnDone = chkNotify ? chkNotify.checked : false;
 
+            var maxSort = -1;
+            var allTodos = DataManager.appData.todos || [];
+            for (var si = 0; si < allTodos.length; si++) {
+                var st = allTodos[si];
+                if (st.archived || st.hardDeleted || st.deleted) continue;
+                if (!this.isMatchCurrentTab(st)) continue;
+                if (typeof st.sortOrder === "number" && st.sortOrder > maxSort) {
+                    maxSort = st.sortOrder;
+                }
+            }
+
             var newTodo = {
                 id: new Date().getTime(),
                 text: val,
@@ -3991,6 +4199,10 @@ var TodoUI = {
                 reminderOffset: reminderOffset || 0,
                 notifyOnDone: notifyOnDone
             };
+            if (maxSort >= 0) {
+                newTodo.sortOrder = maxSort + 1;
+                newTodo.sortOrderTs = new Date().getTime();
+            }
             DataManager.appData.todos.push(newTodo);
             DataManager.appendTransaction("ADD_TODO", newTodo);
         }
@@ -9433,6 +9645,7 @@ function mergeTodos(b, d, m) {
     if (m.done !== b.done) d.done = m.done;
     if (m.deleted !== b.deleted) d.deleted = m.deleted;
     if (m.text !== b.text) d.text = m.text;
+    if (m.body !== b.body) d.body = m.body;
     if (m.deadline !== b.deadline) d.deadline = m.deadline;
     if (m.assignee !== b.assignee) d.assignee = m.assignee;
     if (m.reminderOffset !== b.reminderOffset) d.reminderOffset = m.reminderOffset;
@@ -9440,6 +9653,12 @@ function mergeTodos(b, d, m) {
     if (m.alerted && !b.alerted) d.alerted = m.alerted;
     if (m.doneAlerted && !b.doneAlerted) d.doneAlerted = m.doneAlerted;
     if (m.archived !== b.archived) d.archived = m.archived;
+    if (m.sortOrder !== b.sortOrder) {
+        if ((m.sortOrderTs || 0) >= (d.sortOrderTs || 0)) {
+            d.sortOrder = m.sortOrder;
+            d.sortOrderTs = m.sortOrderTs || 0;
+        }
+    }
     return d;
 }
 function mergeWardNotes(b, d, m) {
@@ -10287,6 +10506,7 @@ function updateUIMode() {
     if(iptNewTodoBody) iptNewTodoBody.disabled = !isEditMode;
     if(document.getElementById('btn-add-todo')) document.getElementById('btn-add-todo').disabled = !isEditMode;
     if(document.getElementById('btn-todo-deadline')) document.getElementById('btn-todo-deadline').disabled = !isEditMode;
+    if(document.getElementById('btn-todo-deadline-today')) document.getElementById('btn-todo-deadline-today').disabled = !isEditMode;
 
     var btnAddTodo = document.getElementById('btn-add-todo');
     var btnSaveSettings = document.getElementById('btn-save-settings');
@@ -26573,30 +26793,43 @@ function renderCustomCalendarHTML() {
     var m = calCurrentMonth;
     var firstDay = new Date(y, m-1, 1).getDay();
     var lastDate = new Date(y, m, 0).getDate();
+    var nowObj = new Date();
+    var nowY = nowObj.getFullYear();
+    var nowM = nowObj.getMonth() + 1;
+    var nowD = nowObj.getDate();
     
     var html = [];
-    html.push("<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; background:#f0f0f0; padding:3px; border-radius:3px;'>");
-    html.push("<button onclick='changeCalMonth(-1)' style='cursor:pointer; border:none; background:transparent;' title='前月'>◀</button>");
-    html.push("<b style='font-size:13px;'>" + m + "月 (" + y + "年)</b>");
-    html.push("<button onclick='changeCalMonth(1)' style='cursor:pointer; border:none; background:transparent;' title='次月'>▶</button>");
+    html.push("<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; background:#f0f0f0; padding:4px 6px; border-radius:4px;'>");
+    html.push("<button onclick='changeCalMonth(-1)' style='cursor:pointer; border:none; background:transparent; font-size:14px; padding:0 6px;' title='前月'>◀</button>");
+    html.push("<b style='font-size:13px;'>" + y + "年 " + m + "月</b>");
+    html.push("<button onclick='changeCalMonth(1)' style='cursor:pointer; border:none; background:transparent; font-size:14px; padding:0 6px;' title='次月'>▶</button>");
     html.push("</div>");
     
-    html.push("<table style='width:100%; text-align:center; font-size:12px; border-collapse:collapse;'>");
-    html.push("<tr style='color:#666; border-bottom:1px solid #ccc;'>");
-    html.push("<th style='color:#e74c3c;'>日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th style='color:#3498db;'>土</th></tr><tr>");
+    // 月切替時に高さがガタつかないよう常に6週(6行・各行28px固定)で描画
+    html.push("<table style='width:100%; text-align:center; font-size:12px; border-collapse:collapse; table-layout:fixed;'>");
+    html.push("<tr style='color:#666; border-bottom:1px solid #ccc; height:22px;'>");
+    html.push("<th style='color:#e74c3c;'>日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th style='color:#3498db;'>土</th></tr>");
     
-    for(var i=0; i<firstDay; i++) { html.push("<td></td>"); }
-    for(var i=1; i<=(lastDate); i++) {
-        var dayOfWeek = (i + firstDay - 1) % 7;
-        var cls = (dayOfWeek === 0) ? "color:#e74c3c;" : (dayOfWeek === 6) ? "color:#3498db;" : "";
-        var isToday = (m === new Date().getMonth()+1 && i === new Date().getDate() && y === new Date().getFullYear());
-        var isSelected = (m === calSelectedMonth && i === calSelectedDate);
-        var bg = isSelected ? "background:#2ecc71; color:#fff; border-radius:3px; font-weight:bold;" : (isToday ? "background:#ffecb3; border-radius:3px;" : "background:#fff;");
-        var styleCls = "cursor:pointer; width:24px; height:24px; padding:0; margin:1px; border:1px solid #ddd; " + cls + " " + bg;
-        html.push("<td><button onclick='clickCalDate("+m+", "+i+")' style='" + styleCls + "'>" + i + "</button></td>");
-        if(dayOfWeek === 6 && i !== lastDate) html.push("</tr><tr>");
+    var dayNum = 1;
+    for (var week = 0; week < 6; week++) {
+        html.push("<tr style='height:28px;'>");
+        for (var col = 0; col < 7; col++) {
+            if ((week === 0 && col < firstDay) || dayNum > lastDate) {
+                html.push("<td style='padding:1px;'>&nbsp;</td>");
+            } else {
+                var i = dayNum;
+                var cls = (col === 0) ? "color:#e74c3c;" : (col === 6) ? "color:#3498db;" : "";
+                var isToday = (m === nowM && i === nowD && y === nowY);
+                var isSelected = (m === calSelectedMonth && i === calSelectedDate);
+                var bg = isSelected ? "background:#2ecc71; color:#fff; border-radius:3px; font-weight:bold;" : (isToday ? "background:#ffecb3; border-radius:3px; font-weight:bold;" : "background:#fff;");
+                var styleCls = "cursor:pointer; width:26px; height:24px; padding:0; margin:1px; border:1px solid #ddd; " + cls + " " + bg;
+                html.push("<td style='padding:1px;'><button onclick='clickCalDate(" + m + ", " + i + ")' style='" + styleCls + "'>" + i + "</button></td>");
+                dayNum++;
+            }
+        }
+        html.push("</tr>");
     }
-    html.push("</tr></table>");
+    html.push("</table>");
     
     var existingTime = "";
     if(pendingDeadline) {
@@ -26615,10 +26848,11 @@ function renderCustomCalendarHTML() {
     }
     html.push("</select></div>");
     
-    html.push("<div style='margin-top:12px; display:flex; justify-content:space-between; gap:5px;'>");
-    html.push("<button onclick='commitCalDate()' style='flex-grow:1; background:#3498db; color:white; border:none; padding:6px 0; border-radius:4px; cursor:pointer; font-weight:bold;'>決定</button>");
-    html.push("<button onclick='clearCalDate()' style='background:#e74c3c; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer;'>クリア</button>");
-    html.push("<button onclick='document.getElementById(\"custom-datepicker\").style.display=\"none\";' style='background:#95a5a6; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer;'>閉じる</button>");
+    html.push("<div style='margin-top:12px; display:flex; justify-content:space-between;'>");
+    html.push("<button onclick='commitCalDate()' style='flex-grow:1; margin-right:4px; background:#3498db; color:white; border:none; padding:6px 0; border-radius:4px; cursor:pointer; font-weight:bold;'>決定</button>");
+    html.push("<button onclick='selectCalToday()' style='margin-right:4px; background:#f39c12; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-weight:bold;' title='本日(" + nowM + "/" + nowD + ")を選択します（決定で確定）'>当日</button>");
+    html.push("<button onclick='clearCalDate()' style='margin-right:4px; background:#e74c3c; color:white; border:none; padding:6px 8px; border-radius:4px; cursor:pointer;'>クリア</button>");
+    html.push("<button onclick='document.getElementById(\"custom-datepicker\").style.display=\"none\";' style='background:#95a5a6; color:white; border:none; padding:6px 8px; border-radius:4px; cursor:pointer;'>閉じる</button>");
     html.push("</div>");
     
     div.innerHTML = html.join('');
@@ -27088,9 +27322,13 @@ function openCustomDatePicker(btn) {
     if(!div) {
         div = document.createElement("div");
         div.id = "custom-datepicker";
-        // 画面中央に固定配置（モーダル風）、幅を見切れないように 300px に拡張
-        div.style.cssText = "position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#fff; border:1px solid #999; padding:15px; z-index:9999; box-shadow:0 10px 25px rgba(0,0,0,0.5); font-size:13px; font-family:sans-serif; width:300px; border-radius:8px;";
+        // 画面上部に固定配置（月切替で上端位置が一切ずれないよう top 固定＋横中央）
+        div.style.cssText = "position:fixed; top:110px; left:50%; transform:translateX(-50%); background:#fff; border:1px solid #999; padding:15px; z-index:9999; box-shadow:0 10px 25px rgba(0,0,0,0.5); font-size:13px; font-family:sans-serif; width:310px; border-radius:8px;";
         document.body.appendChild(div);
+    } else {
+        div.style.top = "110px";
+        div.style.left = "50%";
+        div.style.transform = "translateX(-50%)";
     }
     
     // 現在の入力から月・日を取得する（あれば）
@@ -27122,6 +27360,33 @@ function clickCalDate(m, d) {
     calSelectedMonth = m;
     calSelectedDate = d;
     renderCustomCalendarHTML();
+}
+function selectCalToday() {
+    var now = new Date();
+    calCurrentYear = now.getFullYear();
+    calCurrentMonth = now.getMonth() + 1;
+    calSelectedYear = calCurrentYear;
+    calSelectedMonth = calCurrentMonth;
+    calSelectedDate = now.getDate();
+    renderCustomCalendarHTML();
+}
+function setTodoDeadlineToday() {
+    if (!isEditMode) return;
+    var now = new Date();
+    calCurrentYear = now.getFullYear();
+    calCurrentMonth = now.getMonth() + 1;
+    calSelectedYear = calCurrentYear;
+    calSelectedMonth = calCurrentMonth;
+    calSelectedDate = now.getDate();
+    pendingDeadline = calSelectedMonth + "/" + calSelectedDate;
+    if (typeof TodoUI !== "undefined" && TodoUI.setPendingDeadline) {
+        TodoUI.setPendingDeadline(pendingDeadline);
+    }
+    var lbl = document.getElementById("lbl-todo-deadline");
+    if (lbl) {
+        lbl.innerText = "[" + pendingDeadline + "]";
+        lbl.style.display = "inline";
+    }
 }
 function clearCalDate() {
     pendingDeadline = "";
