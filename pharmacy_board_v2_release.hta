@@ -1210,6 +1210,7 @@ function generateAbbreviation() {}
                                 <tr><td colspan="6" style="text-align:center; color:#999; padding:20px;">患者を選択して「⚡ データ取得・分析」を実行してください</td></tr>
                             </tbody>
                         </table>
+                        <div id="ws-single-unresumed-jisan-box"></div>
                     </div>
                 </div>
 
@@ -19848,6 +19849,7 @@ function renderWardSummaryPanels(todayStr) {
 
         if (!ord.rps) return;
         if (ord.category === "jisan_order" || ord.category === "jisan_kennin") return;
+        if (!isChusha && isWardPreAdmitRefOrder(ord, getPatientAdmissionDateStr(wardSummaryState.patient, todayStr))) return;
 
         var ordKindTag = "";
         if (ord.headerText) {
@@ -19872,7 +19874,7 @@ function renderWardSummaryPanels(todayStr) {
             if (!isCurr && !isPrev) continue;
 
             for (var d = 0; d < rp.drugs.length; d++) {
-                var dName = rp.drugs[d];
+                var dName = normalizeWardRxDisplayDrugName(rp.drugs[d]);
                 if (!dName) continue;
                 var subCat = (typeof detectSummaryRpSubCategory === "function") ? detectSummaryRpSubCategory(isChusha ? "0031" : "0011", dName, rawUsage) : "";
                 var isGaiyo = (subCat === "外用" || rp.isGaiyo);
@@ -20189,14 +20191,18 @@ function renderWardSummaryPanels(todayStr) {
         badgeJisan.innerText = jisanList.length + "剤";
     }
 
-    // 投与期間カレンダー図（処方薬・持参薬・注射薬を統合プロット）の描画
+    // 投与期間カレンダー図（処方薬・持参薬・注射薬・院外参考・未再開持参薬を統合プロット）の描画
+    var singleUnresumed = findUnresumedJisanDrugs(shoho, jisanList, wardSummaryState.patient, todayStr);
     var calWrapEl = document.getElementById("ws-single-rx-calendar-wrap");
     if (calWrapEl) {
         calWrapEl.innerHTML = buildWardRxCalendarHtml({
             patientId: pId,
+            patient: wardSummaryState.patient,
+            uidPrefix: "single_" + pId,
             shohoOrders: shoho,
             chushaOrders: chusha,
             jisanList: jisanList,
+            unresumedJisanList: singleUnresumed,
             compareRows: compareRows,
             todayStr: todayStr,
             teikiDow: singleDowInfo.dow,
@@ -20206,6 +20212,13 @@ function renderWardSummaryPanels(todayStr) {
             thisStart: thisMon,
             thisEnd: thisSun
         });
+    }
+    if (badgeJisan && singleUnresumed.length > 0) {
+        badgeJisan.innerHTML = jisanList.length + '剤 <span style="background:#fff3e0; color:#c62828; border:1px solid #ffb74d; padding:0 5px; border-radius:8px; font-size:10px; margin-left:4px;">⚠️ 未再開 ' + singleUnresumed.length + '剤</span>';
+    }
+    var singleUrBox = document.getElementById("ws-single-unresumed-jisan-box");
+    if (singleUrBox) {
+        singleUrBox.innerHTML = (singleUnresumed.length > 0) ? buildWardUnresumedJisanFoldHtml(singleUnresumed, "single_jisanpanel_" + pId) : "";
     }
     var sCalW = document.getElementById("ws-single-rx-calendar-wrap");
     var sTblW = document.getElementById("ws-single-rx-table-wrap");
@@ -20737,17 +20750,219 @@ function toggleBatchInlineRxMode(pIdEsc, mode) {
     }
 }
 
+function getPatientAdmissionDateStr(pObj, todayStr) {
+    if (!pObj) return "";
+    if (pObj.admissionDate) {
+        var pad = padSummaryDateStr(pObj.admissionDate);
+        if (pad) return pad;
+    }
+    var days = parseInt(pObj.daysInHosp, 10);
+    if (!isNaN(days) && days > 0 && todayStr) {
+        return addSummaryDaysStr(todayStr, -(days - 1));
+    }
+    return "";
+}
+
+function isWardPreAdmitRefOrder(ord, admitDateStr) {
+    if (!ord) return false;
+    var hdr = ord.headerText || "";
+    if (ord.category === "gairai" || hdr.indexOf("[院外]") !== -1) {
+        return true;
+    }
+    if (ord.category === "taiin" && admitDateStr && ord.orderDate && ord.orderDate < admitDateStr) {
+        return true;
+    }
+    return false;
+}
+
+function normalizeWardRxDisplayDrugName(name) {
+    if (!name) return "";
+    var s = String(name);
+    s = s.replace(/【般】|[\(（]般[\)）]/g, "");
+    return trimSummaryStr(s);
+}
+
+function isWardOrderJisshiKind(ord) {
+    if (!ord) return false;
+    var hdr = ord.headerText || "";
+    if (hdr.indexOf("[実施済]") !== -1 || hdr.indexOf("[実施]") !== -1) return true;
+    if (ord.rawPreText && /\[実施済?\]/.test(ord.rawPreText)) return true;
+    return false;
+}
+
+function isWardRpTonyo(rp, dName, rawUsage, isChusha) {
+    if (isChusha) return false;
+    if (rp && rp.isTonyo) return true;
+    var u = String(rawUsage || "");
+    if (/頓用|頓服|発熱時|疼痛時|不眠時|便秘時|嘔気時|めまい時|発作時|痛い時|不安時|不穏時|下痢時|頭痛時|胸痛時|血圧上昇時/.test(u)) return true;
+    if (typeof detectSummaryRpSubCategory === "function") {
+        if (detectSummaryRpSubCategory("0011", dName, u) === "頓用") return true;
+    }
+    return false;
+}
+
+function isSameCoreDrugName(coreA, coreB) {
+    if (!coreA || !coreB) return false;
+    if (coreA === coreB) return true;
+    if (coreA.length >= 4 && coreB.length >= 4) {
+        if (coreA.indexOf(coreB) === 0 || coreB.indexOf(coreA) === 0) return true;
+    }
+    return false;
+}
+
+// [持参薬(検認)]（薬剤師入力）と【持参薬】（医師再開指示）を比較し、再開指示が出ていない持参薬を抽出
+function findUnresumedJisanDrugs(shohoOrders, jisanList, pObj, todayStr) {
+    if (!shohoOrders || shohoOrders.length === 0) return [];
+    var admitDate = getPatientAdmissionDateStr(pObj, todayStr);
+    // 今回入院に関連する検認オーダのみ対象（入院日が分かる場合は入院7日前以降の検認を対象）
+    var minKenninDate = admitDate ? addSummaryDaysStr(admitDate, -7) : "";
+
+    // 再開指示済の持参薬コア名一覧
+    var resumedCores = [];
+    var jl = jisanList || [];
+    for (var j = 0; j < jl.length; j++) {
+        var parts = String(jl[j].name || "").split(/[,、]/);
+        for (var jp = 0; jp < parts.length; jp++) {
+            var jc = extractJisanCoreDrugName(parts[jp]);
+            if (jc && jc.length >= 2) resumedCores.push(jc);
+        }
+    }
+
+    // 入院中の院内処方コア名一覧（持参薬を再開せず院内処方に切り替えたケースを判別するため）
+    var inhospCores = [];
+    for (var i0 = 0; i0 < shohoOrders.length; i0++) {
+        var o0 = shohoOrders[i0];
+        if (!o0 || o0.category !== "inhosp_rx" || !o0.rps) continue;
+        if (admitDate && o0.orderDate && o0.orderDate < admitDate) continue;
+        for (var r0 = 0; r0 < o0.rps.length; r0++) {
+            var ds0 = o0.rps[r0].drugs || [];
+            for (var d0 = 0; d0 < ds0.length; d0++) {
+                var ic = extractJisanCoreDrugName(ds0[d0]);
+                if (ic && ic.length >= 2) inhospCores.push({ core: ic, name: ds0[d0] });
+            }
+        }
+    }
+
+    // 最新の検認オーダ群を抽出
+    var kenninOrders = [];
+    for (var i = 0; i < shohoOrders.length; i++) {
+        var ord = shohoOrders[i];
+        if (!ord || ord.category !== "jisan_kennin" || !ord.rps) continue;
+        if (minKenninDate && ord.orderDate && ord.orderDate < minKenninDate) continue;
+        kenninOrders.push(ord);
+    }
+    if (kenninOrders.length === 0) return [];
+
+    var unresumed = [];
+    var seenCore = {};
+    for (var ki = 0; ki < kenninOrders.length; ki++) {
+        var kOrd = kenninOrders[ki];
+        var kDate = kOrd.orderDate || "";
+        for (var kr = 0; kr < kOrd.rps.length; kr++) {
+            var kRp = kOrd.rps[kr];
+            var kUsage = kRp.usageText || "";
+            var kDrugs = kRp.drugs || [];
+            for (var kd = 0; kd < kDrugs.length; kd++) {
+                var kdName = normalizeWardRxDisplayDrugName(kDrugs[kd]);
+                if (!kdName) continue;
+                var kCore = extractJisanCoreDrugName(kdName);
+                if (!kCore || kCore.length < 2) continue;
+                if (seenCore[kCore]) continue;
+
+                var isResumed = false;
+                for (var rc = 0; rc < resumedCores.length; rc++) {
+                    if (isSameCoreDrugName(kCore, resumedCores[rc])) {
+                        isResumed = true;
+                        break;
+                    }
+                }
+                if (isResumed) continue;
+
+                seenCore[kCore] = true;
+                var inhospMatchName = "";
+                for (var ih = 0; ih < inhospCores.length; ih++) {
+                    if (isSameCoreDrugName(kCore, inhospCores[ih].core)) {
+                        inhospMatchName = inhospCores[ih].name;
+                        break;
+                    }
+                }
+                unresumed.push({
+                    name: kdName,
+                    usage: kUsage,
+                    kenninDate: kDate,
+                    hasInhospRx: !!inhospMatchName,
+                    inhospMatchName: inhospMatchName
+                });
+            }
+        }
+    }
+    // 院内処方も出ていない薬剤を先頭にソート
+    unresumed.sort(function(a, b) {
+        if (a.hasInhospRx !== b.hasInhospRx) return a.hasInhospRx ? 1 : -1;
+        return String(a.name).localeCompare(String(b.name));
+    });
+    return unresumed;
+}
+
+function buildWardUnresumedJisanFoldHtml(unresumedList, uidKey) {
+    if (!unresumedList || unresumedList.length === 0) return "";
+    var noInhospCnt = 0;
+    for (var i = 0; i < unresumedList.length; i++) {
+        if (!unresumedList[i].hasInhospRx) noInhospCnt++;
+    }
+    var boxId = "ws-unresumed-jisan-" + escapeHtml(String(uidKey || "p"));
+    var lbl = "⚠️ 未再開持参薬 " + unresumedList.length + "剤" + (noInhospCnt > 0 ? (" (うち院内処方もなし " + noInhospCnt + "剤)") : " (全て院内処方あり)") + " を確認";
+    var btnBg = (noInhospCnt > 0) ? "#fff3e0" : "#f1f8e9";
+    var btnCol = (noInhospCnt > 0) ? "#e65100" : "#2e7d32";
+    var btnBdr = (noInhospCnt > 0) ? "#ffb74d" : "#a5d6a7";
+
+    var tbl = '<table style="width:100%; border-collapse:collapse; font-size:11px; background:#fff; margin-top:4px;">' +
+        '<thead><tr style="background:#fff3e0; color:#e65100;">' +
+        '<th style="width:36%; padding:3px 6px; text-align:left; border:1px solid #ffcc80;">検認済・未再開の持参薬</th>' +
+        '<th style="width:28%; padding:3px 6px; text-align:left; border:1px solid #ffcc80;">用法（検認時）</th>' +
+        '<th style="width:12%; padding:3px 4px; text-align:center; border:1px solid #ffcc80;">検認日</th>' +
+        '<th style="width:24%; padding:3px 6px; text-align:center; border:1px solid #ffcc80;">状況判定</th>' +
+        '</tr></thead><tbody>';
+    for (var j = 0; j < unresumedList.length; j++) {
+        var u = unresumedList[j];
+        var stBadge = u.hasInhospRx
+            ? ('<span style="display:inline-block; background:#e0f2f1; color:#00695c; border:1px solid #80cbc4; font-size:10px; font-weight:bold; padding:1px 6px; border-radius:3px;" title="院内処方: ' + escapeHtml(u.inhospMatchName) + '">🔄 院内処方あり</span>')
+            : '<span style="display:inline-block; background:#ffebee; color:#c62828; border:1px solid #ef9a9a; font-size:10px; font-weight:bold; padding:1px 6px; border-radius:3px;">⚠️ 再開指示・院内処方なし</span>';
+        tbl += '<tr style="background:' + (u.hasInhospRx ? '#fafafa' : '#fffaf5') + ';">' +
+            '<td style="padding:3px 6px; border:1px solid #e0e0e0;"><b>' + escapeHtml(u.name) + '</b></td>' +
+            '<td style="padding:3px 6px; border:1px solid #e0e0e0; color:#555; font-size:10px;">' + escapeHtml(u.usage || "-") + '</td>' +
+            '<td style="padding:3px 4px; border:1px solid #e0e0e0; text-align:center; font-size:10px; color:#555;">' + (u.kenninDate ? escapeHtml(u.kenninDate.slice(5)) : "-") + '</td>' +
+            '<td style="padding:3px 6px; border:1px solid #e0e0e0; text-align:center;">' + stBadge + '</td>' +
+            '</tr>';
+    }
+    tbl += '</tbody></table>';
+
+    return '<div style="margin-top:5px;">' +
+        '<button type="button" id="btn-' + boxId + '" onclick="toggleWsInlineBlock(\'' + boxId + '\', \'' + escapeHtml(lbl) + '\')" style="background:' + btnBg + '; border:1px solid ' + btnBdr + '; color:' + btnCol + '; font-size:11px; font-weight:bold; padding:2px 9px; border-radius:4px; cursor:pointer;">▶ ' + escapeHtml(lbl) + '</button>' +
+        '<div id="' + boxId + '" style="display:none; margin-top:4px; padding:5px 7px; background:#fffdf9; border:1px dashed ' + btnBdr + '; border-radius:4px;">' +
+        '<div style="font-size:10px; color:#666; margin-bottom:2px;">※ 薬剤師による【持参薬】（検認）と医師の【持参薬】再開指示を突合した結果です（中止・休薬・切替等を含む）</div>' +
+        tbl +
+        '</div></div>';
+}
+
 function buildWardRxCalendarHtml(opts) {
     opts = opts || {};
     var shohoOrders = opts.shohoOrders || [];
     var chushaOrders = opts.chushaOrders || [];
     var jisanList = opts.jisanList || [];
     var compareRows = opts.compareRows || [];
+    var pObj = opts.patient || null;
     var todayStr = opts.todayStr || ((typeof getTodayYmdStr === "function") ? getTodayYmdStr() : "");
     if (!todayStr) {
         var td0 = new Date();
         todayStr = ("000" + td0.getFullYear()).slice(-4) + "/" + ("0" + (td0.getMonth() + 1)).slice(-2) + "/" + ("0" + td0.getDate()).slice(-2);
     }
+    var admitDateStr = getPatientAdmissionDateStr(pObj, todayStr);
+    var unresumedList = (opts.unresumedJisanList !== undefined)
+        ? (opts.unresumedJisanList || [])
+        : findUnresumedJisanDrugs(shohoOrders, jisanList, pObj, todayStr);
+    var uidPrefix = opts.uidPrefix || ("cal_" + (opts.patientId || "p"));
+
     var teikiDow = (typeof opts.teikiDow === "number") ? opts.teikiDow : 1;
     var teikiSource = opts.teikiSource || "config";
     var cyc = (opts.prevStart && opts.thisStart)
@@ -20776,62 +20991,89 @@ function buildWardRxCalendarHtml(opts) {
     }
     var calEnd = calDates[calDates.length - 1].str;
 
-    // 比較結果マップ（薬品名 -> compareRow）
+    // 比較結果マップ（正規化薬品名 -> compareRow）
     var cmpMap = {};
     for (var ci = 0; ci < compareRows.length; ci++) {
         if (compareRows[ci] && compareRows[ci].drugName) {
             cmpMap[compareRows[ci].drugName] = compareRows[ci];
+            cmpMap[normalizeWardRxDisplayDrugName(compareRows[ci].drugName)] = compareRows[ci];
         }
     }
 
-    // 1. 処方薬（院内処方 inhosp_rx）・注射薬（chushaOrders）を行ごとに集約
-    function collectOrderRows(orders, isChusha) {
+    // 1. 処方薬（入院中）・院外/前回退院（参考）・注射薬を行ごとに集約
+    function collectOrderRows(orders, mode) {
+        // mode: "inhosp" | "ref" | "chusha"
+        var isChusha = (mode === "chusha");
+        var isRefMode = (mode === "ref");
         var rowMap = {};
         var rowList = [];
         for (var oi = 0; oi < orders.length; oi++) {
             var ord = orders[oi];
             if (!ord || !ord.rps) continue;
             if (!isChusha && (ord.category === "jisan_order" || ord.category === "jisan_kennin")) continue;
+            var isPreRef = !isChusha && isWardPreAdmitRefOrder(ord, admitDateStr);
+            if (isRefMode && !isPreRef) continue;
+            if (mode === "inhosp" && isPreRef) continue;
+
             var ordDate = ord.orderDate || todayStr;
+            var isJisshi = isWardOrderJisshiKind(ord);
             var kindTag = "";
             if (isChusha) {
                 kindTag = "注射";
+            } else if (ord.category === "gairai" || (ord.headerText && ord.headerText.indexOf("[院外]") !== -1)) {
+                kindTag = "院外";
+            } else if (ord.category === "taiin" && isPreRef) {
+                kindTag = "前退院";
+            } else if (ord.category === "taiin" || (ord.headerText && ord.headerText.indexOf("[退院]") !== -1)) {
+                kindTag = "退院";
+            } else if (ord.headerText && ord.headerText.indexOf("[実施済]") !== -1) {
+                kindTag = "実施済";
+            } else if (ord.headerText && ord.headerText.indexOf("[実施]") !== -1) {
+                kindTag = "実施";
             } else if (ord.headerText && ord.headerText.indexOf("[定期]") !== -1) {
                 kindTag = "定期";
-            } else if (ord.headerText && ord.headerText.indexOf("[退院]") !== -1) {
-                kindTag = "退院";
             } else if (ord.headerText && ord.headerText.indexOf("[臨時]") !== -1) {
                 kindTag = "臨時";
             }
+
             for (var ri = 0; ri < ord.rps.length; ri++) {
                 var rp = ord.rps[ri];
                 var sDate = rp.startDate || ordDate;
                 var eDate = rp.endDate || (rp.duration ? addSummaryDaysStr(sDate, rp.duration - 1) : sDate);
                 if (!sDate) continue;
-                // カレンダー範囲に1日も重ならないオーダは除外
-                if (eDate < calStart || sDate > calEnd) continue;
 
                 var rawUsage = rp.usageText || (isChusha ? "注射" : "");
                 var cleanUsage = trimSummaryStr(rawUsage.replace(/\s*\d+\s*日分\s*$/g, ""));
-                var isTonyo = !!rp.isTonyo;
                 var drugs = rp.drugs || [];
                 for (var di = 0; di < drugs.length; di++) {
-                    var dName = drugs[di];
+                    var rawDrugName = drugs[di];
+                    var dName = normalizeWardRxDisplayDrugName(rawDrugName);
                     if (!dName) continue;
+                    var isTonyo = isWardRpTonyo(rp, dName, rawUsage, isChusha);
                     var subCat = (typeof detectSummaryRpSubCategory === "function") ? detectSummaryRpSubCategory(isChusha ? "0031" : "0011", dName, rawUsage) : "";
-                    var isGaiyo = (subCat === "外用" || !!rp.isGaiyo);
-                    var rKey = (isChusha ? "ch_" : "rx_") + dName;
+                    var isGaiyo = (!isTonyo && (subCat === "外用" || !!rp.isGaiyo));
+
+                    // 頓用の有効期限：通常頓用は開始日から30日後まで、実施/実施済は当日のみ
+                    var effEnd = eDate;
+                    if (isTonyo) {
+                        effEnd = isJisshi ? sDate : addSummaryDaysStr(sDate, 30);
+                    }
+                    // カレンダー範囲に1日も重ならないオーダは除外
+                    if (effEnd < calStart || sDate > calEnd) continue;
+
+                    var rKey = mode + "_" + (isRefMode ? (kindTag + "_") : "") + dName;
                     if (!rowMap[rKey]) {
                         rowMap[rKey] = {
                             name: dName,
                             usage: cleanUsage || rawUsage,
                             latestStart: sDate,
-                            latestKindTag: isTonyo ? "頓用" : (isGaiyo ? "外用" : kindTag),
+                            latestKindTag: isJisshi ? kindTag : (isTonyo ? "頓用" : (isGaiyo ? "外用" : kindTag)),
                             isChusha: isChusha,
                             isTonyo: isTonyo,
                             isGaiyo: isGaiyo,
-                            cmp: cmpMap[dName] || null,
-                            marks: {} // dateStr -> { sym, tip, isTeiki, isTonyo }
+                            isRef: isRefMode,
+                            cmp: isRefMode ? null : (cmpMap[dName] || cmpMap[rawDrugName] || null),
+                            marks: {} // dateStr -> { sym, tip, isTonyo, isJisshi, isBar }
                         };
                         rowList.push(rowMap[rKey]);
                     }
@@ -20839,17 +21081,49 @@ function buildWardRxCalendarHtml(opts) {
                     if (sDate >= entry.latestStart) {
                         entry.latestStart = sDate;
                         if (cleanUsage) entry.usage = cleanUsage;
-                        entry.latestKindTag = isTonyo ? "頓用" : (isGaiyo ? "外用" : (kindTag || entry.latestKindTag));
+                        entry.latestKindTag = isJisshi ? kindTag : (isTonyo ? "頓用" : (isGaiyo ? "外用" : (kindTag || entry.latestKindTag)));
                     }
 
-                    // 期間内の各日にプロット（最大31日ガード）
-                    if (isTonyo || isGaiyo) {
+                    // 期間内の各日にプロット
+                    if (isTonyo) {
+                        if (isJisshi) {
+                            // [実施]/[実施済] の頓用は当日1日のみ ＊
+                            if (calDateIndex.hasOwnProperty(sDate)) {
+                                entry.marks[sDate] = {
+                                    sym: "＊",
+                                    tip: sDate.slice(5) + " [" + (kindTag || "実施済") + "] " + dName + " / " + (cleanUsage || rawUsage),
+                                    isTonyo: true,
+                                    isJisshi: true,
+                                    isBar: false
+                                };
+                            }
+                        } else {
+                            // 通常頓用は開始日〜30日後まで ＊
+                            var tCur = (sDate < calStart) ? calStart : sDate;
+                            var tEnd = (effEnd > calEnd) ? calEnd : effEnd;
+                            var tGuard = 0;
+                            while (tCur <= tEnd && tGuard < 35) {
+                                if (calDateIndex.hasOwnProperty(tCur) && !(entry.marks[tCur] && entry.marks[tCur].isJisshi)) {
+                                    entry.marks[tCur] = {
+                                        sym: "＊",
+                                        tip: tCur.slice(5) + " [頓用: " + sDate.slice(5) + "〜30日有効] " + dName + " / " + (cleanUsage || rawUsage),
+                                        isTonyo: true,
+                                        isJisshi: false,
+                                        isBar: false
+                                    };
+                                }
+                                tCur = addSummaryDaysStr(tCur, 1);
+                                tGuard++;
+                            }
+                        }
+                    } else if (isGaiyo) {
                         if (calDateIndex.hasOwnProperty(sDate)) {
                             entry.marks[sDate] = {
-                                sym: isTonyo ? "＊" : (sDate <= todayStr ? "●" : "○"),
-                                tip: sDate.slice(5) + " " + dName + " / " + (cleanUsage || rawUsage) + (kindTag ? " [" + kindTag + "]" : ""),
-                                isTonyo: isTonyo,
-                                isTeiki: (kindTag === "定期")
+                                sym: "⇒",
+                                tip: sDate.slice(5) + " [外用" + (kindTag ? "/" + kindTag : "") + "] " + dName + " / " + (cleanUsage || rawUsage),
+                                isTonyo: false,
+                                isJisshi: false,
+                                isBar: true
                             };
                         }
                     } else {
@@ -20858,11 +21132,13 @@ function buildWardRxCalendarHtml(opts) {
                         var guard = 0;
                         while (curD <= endD && guard < 31) {
                             if (calDateIndex.hasOwnProperty(curD)) {
+                                var isLastOfOrder = (curD === eDate);
                                 entry.marks[curD] = {
-                                    sym: (curD <= todayStr) ? "●" : "○",
-                                    tip: curD.slice(5) + " " + dName + " / " + (cleanUsage || rawUsage) + (kindTag ? " [" + kindTag + "]" : ""),
+                                    sym: isLastOfOrder ? "⇒" : "━",
+                                    tip: curD.slice(5) + " " + dName + " / " + (cleanUsage || rawUsage) + " (" + sDate.slice(5) + "〜" + eDate.slice(5) + (kindTag ? " [" + kindTag + "]" : "") + ")",
                                     isTonyo: false,
-                                    isTeiki: (kindTag === "定期")
+                                    isJisshi: false,
+                                    isBar: true
                                 };
                             }
                             curD = addSummaryDaysStr(curD, 1);
@@ -20872,7 +21148,6 @@ function buildWardRxCalendarHtml(opts) {
                 }
             }
         }
-        // 変更・中止・追加の薬剤を上に、続けて定期・継続薬を並べる
         var prioMap = { stopped: 1, changed: 2, added: 3, unchanged: 4 };
         rowList.sort(function(a, b) {
             var pa = a.cmp ? (prioMap[a.cmp.status] || 5) : 5;
@@ -20883,8 +21158,9 @@ function buildWardRxCalendarHtml(opts) {
         return rowList;
     }
 
-    var rxRows = collectOrderRows(shohoOrders, false);
-    var chRows = collectOrderRows(chushaOrders, true);
+    var rxRows = collectOrderRows(shohoOrders, "inhosp");
+    var refRows = collectOrderRows(shohoOrders, "ref");
+    var chRows = collectOrderRows(chushaOrders, "chusha");
 
     // 2. 持参薬行の生成
     var jisanRows = [];
@@ -20894,17 +21170,17 @@ function buildWardRxCalendarHtml(opts) {
         var jStart = jItem.startDate || "";
         var jEnd = jItem.endDate || jStart;
         if (jItem.isGaiyo) {
-            if (jStart && calDateIndex.hasOwnProperty(jStart)) {
-                jMarks[jStart] = { sym: "●", tip: jStart.slice(5) + " [持参外用開始] " + jItem.name };
-            }
-            // 外用持参薬は開始日以降〜本日まで薄い継続ドット表示
             if (jStart) {
                 var gc = (jStart < calStart) ? calStart : jStart;
                 var ge = (todayStr < calEnd) ? todayStr : calEnd;
                 var gg = 0;
                 while (gc <= ge && gg < 31) {
-                    if (calDateIndex.hasOwnProperty(gc) && !jMarks[gc]) {
-                        jMarks[gc] = { sym: "・", tip: gc.slice(5) + " [持参外用継続] " + jItem.name };
+                    if (calDateIndex.hasOwnProperty(gc)) {
+                        jMarks[gc] = {
+                            sym: (gc === todayStr) ? "⇒" : "━",
+                            tip: gc.slice(5) + " [持参外用継続] " + jItem.name,
+                            isBar: true
+                        };
                     }
                     gc = addSummaryDaysStr(gc, 1);
                     gg++;
@@ -20917,8 +21193,9 @@ function buildWardRxCalendarHtml(opts) {
             while (jc <= je && jg < 31) {
                 if (calDateIndex.hasOwnProperty(jc)) {
                     jMarks[jc] = {
-                        sym: (jc <= todayStr) ? "●" : "○",
-                        tip: jc.slice(5) + " [持参薬] " + jItem.name + " / " + (jItem.inst || "") + " (" + jStart.slice(5) + "〜" + jEnd.slice(5) + ")"
+                        sym: (jc === jEnd) ? "⇒" : "━",
+                        tip: jc.slice(5) + " [持参薬] " + jItem.name + " / " + (jItem.inst || "") + " (" + jStart.slice(5) + "〜" + jEnd.slice(5) + ")",
+                        isBar: true
                     };
                 }
                 jc = addSummaryDaysStr(jc, 1);
@@ -20928,22 +21205,22 @@ function buildWardRxCalendarHtml(opts) {
         jisanRows.push({ item: jItem, marks: jMarks });
     }
 
-    if (rxRows.length === 0 && jisanRows.length === 0 && chRows.length === 0) {
+    if (rxRows.length === 0 && jisanRows.length === 0 && chRows.length === 0 && refRows.length === 0 && unresumedList.length === 0) {
         return '<div style="color:#888; font-size:11px; padding:10px; background:#fafafa; border:1px dashed #cfd8dc; border-radius:4px; text-align:center;">表示期間（' + calStart.slice(5) + '〜' + calEnd.slice(5) + '）内の処方・持参薬・注射データはありません</div>';
     }
 
-    // 凡例・サイクル説明バー
+    // 凡例・サイクル説明バー（オーダ上の処方期間である旨を明記）
     var srcNote = (teikiSource === "inferred") ? " (自動推定)" : "";
     var html = '<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px; padding:4px 8px; background:#f8fafc; border:1px solid #e0e0e0; border-radius:4px; font-size:10px; color:#444;">' +
         '<div>' +
             '<span style="font-weight:bold; color:#1565c0;">📅 サイクル比較:</span> ' +
             '前(' + cyc.prevStart.slice(5) + '〜' + cyc.prevEnd.slice(5) + ') vs 今(' + cyc.thisStart.slice(5) + '〜' + cyc.thisEnd.slice(5) + ') ' +
             '<span style="background:#ffebee; color:#c62828; border:1px solid #ef9a9a; padding:0 5px; border-radius:3px; font-weight:bold; margin-left:4px;">■ 赤線: 定期開始(' + escapeHtml(cyc.dowLabel) + '曜' + srcNote + ')</span>' +
+            '<span style="color:#78909c; margin-left:6px;">※オーダ上の処方期間（実施・中止反映とは異なる場合あり）</span>' +
         '</div>' +
         '<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">' +
-            '<span><b style="color:#1a237e;">●</b> 投与済</span>' +
-            '<span><b style="color:#1976d2;">○</b> 投与予定</span>' +
-            '<span><b style="color:#6a1b9a;">＊</b> 頓用</span>' +
+            '<span><b style="color:#1565c0; background:#e3f2fd; padding:0 3px; border-radius:2px;">━⇒</b> 処方期間</span>' +
+            '<span><b style="color:#8e24aa;">＊</b> 頓用(30日/実施済は当日)</span>' +
             '<span style="border:1.5px solid #fb8c00; background:#fffde7; padding:0 4px; border-radius:2px; font-weight:bold; color:#e65100;">本日(' + todayStr.slice(5) + ')</span>' +
         '</div>' +
         '</div>';
@@ -20968,11 +21245,11 @@ function buildWardRxCalendarHtml(opts) {
     }
     html += '</tr></thead><tbody>';
 
-    function renderGroupBanner(label, bg, fg, bdr) {
-        return '<tr style="background:' + bg + '; color:' + fg + ';"><td colspan="' + (calDates.length + 2) + '" style="padding:3px 8px; font-size:11px; font-weight:bold; border:1px solid ' + bdr + ';">' + label + '</td></tr>';
+    function renderGroupBanner(labelHtml, bg, fg, bdr) {
+        return '<tr style="background:' + bg + '; color:' + fg + ';"><td colspan="' + (calDates.length + 2) + '" style="padding:3px 8px; font-size:11px; font-weight:bold; border:1px solid ' + bdr + ';">' + labelHtml + '</td></tr>';
     }
 
-    function renderDateCells(marks, dotColorPast, dotColorFuture, rowBgDefault, isMissingRow) {
+    function renderDateCells(marks, symPastCol, symFutureCol, barPastBg, barFutureBg, rowBgDefault, isMissingRow) {
         var cHtml = "";
         for (var ci2 = 0; ci2 < calDates.length; ci2++) {
             var cd2 = calDates[ci2];
@@ -20983,8 +21260,12 @@ function buildWardRxCalendarHtml(opts) {
             var content = "";
             var tipAttr = "";
             if (mk) {
-                var symCol = mk.isTonyo ? "#6a1b9a" : (cd2.isPastOrToday ? dotColorPast : dotColorFuture);
-                content = '<span style="color:' + symCol + '; font-size:13px; font-weight:bold; line-height:1;">' + mk.sym + '</span>';
+                if (mk.isBar && !cd2.isToday) {
+                    cellBg = cd2.isPastOrToday ? barPastBg : barFutureBg;
+                }
+                var symCol = mk.isTonyo ? (mk.isJisshi ? "#4a148c" : "#9c27b0") : (cd2.isPastOrToday ? symPastCol : symFutureCol);
+                var symSize = mk.isTonyo ? "13px" : "12px";
+                content = '<span style="color:' + symCol + '; font-size:' + symSize + '; font-weight:bold; line-height:1;">' + mk.sym + '</span>';
                 tipAttr = ' title="' + escapeHtml(mk.tip || "") + '"';
             }
             cHtml += '<td' + tipAttr + ' style="padding:2px 0; text-align:center; vertical-align:middle; background:' + cellBg + '; border-top:1px solid #e0e0e0; border-bottom:1px solid #e0e0e0; border-left:' + bL + '; border-right:' + bR + ';">' + content + '</td>';
@@ -20998,14 +21279,18 @@ function buildWardRxCalendarHtml(opts) {
         if (tag === "定期") { bg = "#e3f2fd"; col = "#1565c0"; }
         else if (tag === "臨時") { bg = "#fff3e0"; col = "#e65100"; }
         else if (tag === "頓用") { bg = "#f3e5f5"; col = "#6a1b9a"; }
+        else if (tag === "実施済" || tag === "実施") { bg = "#ede7f6"; col = "#4527a0"; }
         else if (tag === "外用") { bg = "#e0f2f1"; col = "#00695c"; }
         else if (tag === "注射") { bg = "#e0f7fa"; col = "#006064"; }
+        else if (tag === "院外") { bg = "#f3e5f5"; col = "#7b1fa2"; }
+        else if (tag === "前退院") { bg = "#eceff1"; col = "#546e7a"; }
+        else if (tag === "退院") { bg = "#e8f5e9"; col = "#2e7d32"; }
         return '<span style="display:inline-block; background:' + bg + '; color:' + col + '; font-size:9px; font-weight:bold; padding:0 4px; border-radius:3px; margin-right:3px; vertical-align:middle;">' + escapeHtml(tag) + '</span>';
     }
 
-    // (A) 処方薬グループ
+    // (A) 処方薬グループ（入院中）
     if (rxRows.length > 0) {
-        html += renderGroupBanner("💊 処方薬 (" + rxRows.length + "剤)", "#e3f2fd", "#0d47a1", "#90caf9");
+        html += renderGroupBanner("💊 処方薬（入院中: " + rxRows.length + "剤）", "#e3f2fd", "#0d47a1", "#90caf9");
         for (var r1 = 0; r1 < rxRows.length; r1++) {
             var rr = rxRows[r1];
             var isStopped = (rr.cmp && rr.cmp.status === "stopped");
@@ -21023,14 +21308,18 @@ function buildWardRxCalendarHtml(opts) {
                     (rr.usage ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(rr.usage) + '</div>' : '') +
                 '</td>' +
                 '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + rowBg + '; text-align:center; vertical-align:middle;">' + stHtml + '</td>' +
-                renderDateCells(rr.marks, "#1a237e", "#1976d2", rowBg, isStopped) +
+                renderDateCells(rr.marks, "#1565c0", "#42a5f5", "#e3f2fd", "#f1f8ff", rowBg, isStopped) +
                 '</tr>';
         }
     }
 
     // (B) 持参薬グループ
-    if (jisanRows.length > 0) {
-        html += renderGroupBanner("🎒 持参薬（医師再開指示分: " + jisanRows.length + "剤）", "#fff8e1", "#e65100", "#ffe082");
+    if (jisanRows.length > 0 || unresumedList.length > 0) {
+        var jBannerTxt = "🎒 持参薬（医師再開指示分: " + jisanRows.length + "剤）";
+        if (unresumedList.length > 0) {
+            jBannerTxt += ' <span style="background:#fff3e0; color:#c62828; border:1px solid #ffb74d; padding:0 6px; border-radius:8px; font-size:10px; margin-left:6px;">⚠️ 未再開あり (' + unresumedList.length + '剤)</span>';
+        }
+        html += renderGroupBanner(jBannerTxt, "#fff8e1", "#e65100", "#ffe082");
         for (var j1 = 0; j1 < jisanRows.length; j1++) {
             var jr = jisanRows[j1];
             var ji0 = jr.item;
@@ -21046,7 +21335,7 @@ function buildWardRxCalendarHtml(opts) {
                     (ji0.inst ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(ji0.inst) + '</div>' : '') +
                 '</td>' +
                 '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + jBg + '; text-align:center; vertical-align:middle;">' + jStatusCell + '</td>' +
-                renderDateCells(jr.marks, "#2e7d32", "#43a047", jBg, false) +
+                renderDateCells(jr.marks, "#2e7d32", "#66bb6a", "#e8f5e9", "#f1f8e9", jBg, false) +
                 '</tr>';
         }
     }
@@ -21065,12 +21354,33 @@ function buildWardRxCalendarHtml(opts) {
                     (cr0.usage ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(cr0.usage) + '</div>' : '') +
                 '</td>' +
                 '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + cBg + '; text-align:center; vertical-align:middle;">' + cStHtml + '</td>' +
-                renderDateCells(cr0.marks, "#00695c", "#00897b", cBg, false) +
+                renderDateCells(cr0.marks, "#00695c", "#26a69a", "#e0f2f1", "#f0fdfa", cBg, false) +
+                '</tr>';
+        }
+    }
+
+    // (D) 院外・前回退院処方（参考：入院前処方の入力漏れ確認用、入院中処方とは分離表示）
+    if (refRows.length > 0) {
+        html += renderGroupBanner("🏥 院外・前回退院処方（参考: " + refRows.length + "剤 ※入院前オーダのため比較対象外）", "#f3e5f5", "#6a1b9a", "#ce93d8");
+        for (var rf = 0; rf < refRows.length; rf++) {
+            var rfr = refRows[rf];
+            html += '<tr style="color:#555;">' +
+                '<td style="padding:3px 6px; border:1px solid #e0e0e0; background:#fcfaff; vertical-align:middle;">' +
+                    buildKindMiniTag(rfr.latestKindTag) + '<b>' + escapeHtml(rfr.name) + '</b>' +
+                    (rfr.usage ? '<div style="font-size:10px; color:#777; line-height:1.2;">' + escapeHtml(rfr.usage) + '</div>' : '') +
+                '</td>' +
+                '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:#fcfaff; text-align:center; vertical-align:middle;"><span style="font-size:10px; color:#7b1fa2;">参考</span></td>' +
+                renderDateCells(rfr.marks, "#7b1fa2", "#ab47bc", "#f3e5f5", "#faf5ff", "#fcfaff", false) +
                 '</tr>';
         }
     }
 
     html += '</tbody></table></div>';
+
+    // 未再開持参薬がある場合は、常時展開せず1クリック確認ボタンをすぐ下に表示
+    if (unresumedList.length > 0) {
+        html += buildWardUnresumedJisanFoldHtml(unresumedList, uidPrefix);
+    }
     return html;
 }
 
@@ -21669,9 +21979,12 @@ function analyzeSinglePatientForBatch(pObj, shoho, chusha, karteRecs, todayStr, 
     var currTeikiDrugs = {};
     var prevTeikiDrugs = {};
 
+    var batchAdmitDate = getPatientAdmissionDateStr(pObj, todayStr);
+
     function scanOrd(ord, isChusha) {
         if (!ord || !ord.rps) return;
         if (ord.category === "jisan_order" || ord.category === "jisan_kennin") return;
+        if (!isChusha && isWardPreAdmitRefOrder(ord, batchAdmitDate)) return;
         var ordDate = ord.orderDate || todayStr;
         var isTeikiHeader = (!isChusha && ord.category === "inhosp_rx" && ord.headerText && ord.headerText.indexOf("[定期]") !== -1);
         var ordKindTag = isTeikiHeader ? "定期" : ((ord.headerText && ord.headerText.indexOf("[臨時]") !== -1) ? "臨時" : "");
@@ -21691,7 +22004,7 @@ function analyzeSinglePatientForBatch(pObj, shoho, chusha, karteRecs, todayStr, 
             var isTeikiRp = (!isChusha && ord.category === "inhosp_rx" && !rp.isTonyo && !rp.isGaiyo && (isTeikiHeader || (rp.duration && rp.duration >= 2)));
 
             for (var d = 0; d < rp.drugs.length; d++) {
-                var dName = rp.drugs[d];
+                var dName = normalizeWardRxDisplayDrugName(rp.drugs[d]);
                 if (!dName) continue;
                 var subCat = (typeof detectSummaryRpSubCategory === "function") ? detectSummaryRpSubCategory(isChusha ? "0031" : "0011", dName, rawUsage) : "";
                 var isGaiyo = (subCat === "外用" || rp.isGaiyo);
@@ -21909,6 +22222,7 @@ function analyzeSinglePatientForBatch(pObj, shoho, chusha, karteRecs, todayStr, 
         hasVitalAlert = true;
     }
 
+    var unresumedJisanList = findUnresumedJisanDrugs(shoho, jisanList, pObj, todayStr);
     var hasAction = (compareChanges.length > 0 || teikiIssuanceStatus === "missing" || jisanAlerts.length > 0 || teikiAlerts.length > 0 || dischargeMatches.length > 0 || hasLabAlert || hasVitalAlert);
     return {
         patient: pObj,
@@ -21929,6 +22243,7 @@ function analyzeSinglePatientForBatch(pObj, shoho, chusha, karteRecs, todayStr, 
         cntStopped: cntStopped,
         jisanList: jisanList,
         jisanAlerts: jisanAlerts,
+        unresumedJisanList: unresumedJisanList,
         teikiAlerts: teikiAlerts,
         dischargeMatches: dischargeMatches,
         labData: labData || null,
@@ -22028,9 +22343,12 @@ function buildBatchInlineDetailHtml(row) {
     html += '<div id="ws-inline-rx-cal-' + pIdAttrEsc + '" style="display:' + (isCalDef ? 'block' : 'none') + '; margin-bottom:8px;">' +
         buildWardRxCalendarHtml({
             patientId: pIdKey,
+            patient: row.patient,
+            uidPrefix: "inline_cal_" + pIdKey,
             shohoOrders: row.shohoOrders || [],
             chushaOrders: row.chushaOrders || [],
             jisanList: row.jisanList || [],
+            unresumedJisanList: row.unresumedJisanList || [],
             compareRows: row.compareRows || [],
             todayStr: row.todayStr || "",
             teikiDow: row.teikiDow,
@@ -22103,6 +22421,9 @@ function buildBatchInlineDetailHtml(row) {
             }
         }
         html += '</tbody></table>';
+    }
+    if (row.unresumedJisanList && row.unresumedJisanList.length > 0) {
+        html += buildWardUnresumedJisanFoldHtml(row.unresumedJisanList, "inline_tbl_" + pIdKey);
     }
     html += '</div>';
 
@@ -22259,6 +22580,15 @@ function renderWardBatchTable() {
                 var tit = row.teikiAlerts[ta];
                 var tMsg = tit.diff <= 0 ? "本日切れ" : ("残" + tit.diff + "日");
                 alertHtml += '<div style="font-size:11px; color:#e65100; font-weight:bold;">⏳ ' + escapeHtml(tit.name) + ' (' + tMsg + ')</div>';
+            }
+        }
+        if (row.unresumedJisanList && row.unresumedJisanList.length > 0) {
+            var urNoInh = 0;
+            for (var urI = 0; urI < row.unresumedJisanList.length; urI++) {
+                if (!row.unresumedJisanList[urI].hasInhospRx) urNoInh++;
+            }
+            if (urNoInh > 0) {
+                alertHtml += '<div style="font-size:10px; color:#bf360c; margin-top:2px;" title="持参薬(検認)のうち医師再開指示・院内処方ともに見当たらない薬剤数">📋 未再開持参 ' + urNoInh + '剤</div>';
             }
         }
         if (!alertHtml) alertHtml = '<span style="color:#aaa;">-</span>';
@@ -22470,6 +22800,13 @@ function renderWardBatchRxOnlyTable() {
         if (row.teikiAlerts && row.teikiAlerts.length > 0) {
             headerBadges.push('<span style="display:inline-block; background:#fff3e0; color:#e65100; border:1px solid #ffb74d; font-size:11px; font-weight:bold; padding:1px 7px; border-radius:4px;">⏳ 定期切れ注意 ' + row.teikiAlerts.length + '</span>');
         }
+        if (row.unresumedJisanList && row.unresumedJisanList.length > 0) {
+            var urCntNoRx = 0;
+            for (var uc = 0; uc < row.unresumedJisanList.length; uc++) {
+                if (!row.unresumedJisanList[uc].hasInhospRx) urCntNoRx++;
+            }
+            headerBadges.push('<span style="display:inline-block; background:#fff8e1; color:' + (urCntNoRx > 0 ? '#bf360c' : '#2e7d32') + '; border:1px solid #ffcc80; font-size:11px; font-weight:bold; padding:1px 7px; border-radius:4px;" title="持参薬(検認)のうち再開指示が出ていない薬剤数">📋 未再開持参 ' + row.unresumedJisanList.length + '剤' + (urCntNoRx > 0 ? ' (院内無:' + urCntNoRx + ')' : '') + '</span>');
+        }
 
         var cardBorder = (row.teikiIssuanceStatus === "missing" || (row.compareChanges && row.compareChanges.length > 0) || (row.jisanAlerts && row.jisanAlerts.length > 0)) ? "#90caf9" : "#cfd8dc";
         var cardHeaderBg = (row.teikiIssuanceStatus === "missing") ? "#fff5f5" : "#f5f9ff";
@@ -22495,9 +22832,12 @@ function renderWardBatchRxOnlyTable() {
         if (wardRxDisplayMode !== "table") {
             html += buildWardRxCalendarHtml({
                 patientId: p.id,
+                patient: p,
+                uidPrefix: "brx_cal_" + p.id,
                 shohoOrders: row.shohoOrders || [],
                 chushaOrders: row.chushaOrders || [],
                 jisanList: row.jisanList || [],
+                unresumedJisanList: row.unresumedJisanList || [],
                 compareRows: row.compareRows || [],
                 todayStr: row.todayStr || "",
                 teikiDow: row.teikiDow,
@@ -22578,6 +22918,9 @@ function renderWardBatchRxOnlyTable() {
                     }
                 }
                 html += '</tbody></table>';
+            }
+            if (row.unresumedJisanList && row.unresumedJisanList.length > 0) {
+                html += buildWardUnresumedJisanFoldHtml(row.unresumedJisanList, "brx_tbl_" + p.id);
             }
         }
 
