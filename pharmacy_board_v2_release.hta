@@ -1135,19 +1135,45 @@ function generateAbbreviation() {}
                 <!-- サブペイン1: 処方変更・持参薬サマリ -->
                 <div id="ws-subpane-rx">
 
-                <!-- 1. 処方変更サマリ (先週 vs 今週 左右比較テーブル) -->
+                <!-- 1. 処方・持参薬・注射 投与期間カレンダー図 ＆ 前後比較テーブル（切替式） -->
                 <div style="background:#fff; border:1px solid #cfd8dc; border-radius:6px; margin-bottom:16px; box-shadow:0 1px 3px rgba(0,0,0,0.04); overflow:hidden;">
-                    <div style="background:#f8f9fa; padding:10px 16px; border-bottom:1px solid #e0e0e0; display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:13px; font-weight:bold; color:#0d47a1;">🔄 処方の変更サマリ（先週 vs 今週 左右比較）</span>
-                        <span id="badge-ward-summary-changes" style="font-size:11px; padding:2px 8px; border-radius:10px; font-weight:bold; background:#e3f2fd; color:#1565c0;">未取得</span>
+                    <div style="background:#f8f9fa; padding:8px 14px; border-bottom:1px solid #e0e0e0; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+                        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                            <span style="font-size:13px; font-weight:bold; color:#0d47a1;">📅 処方・持参薬・注射 推移（前サイクル vs 今サイクル）</span>
+                            <div style="display:inline-flex; gap:3px;">
+                                <button type="button" id="btn-ws-single-rxmode-cal" onclick="setWardRxDisplayMode('calendar')" style="padding:2px 9px; font-size:11px; font-weight:bold; border:1px solid #1976d2; background:#1976d2; color:#fff; border-radius:4px; cursor:pointer;">📅 カレンダー図</button>
+                                <button type="button" id="btn-ws-single-rxmode-tbl" onclick="setWardRxDisplayMode('table')" style="padding:2px 9px; font-size:11px; font-weight:bold; border:1px solid #bbb; background:#fff; color:#333; border-radius:4px; cursor:pointer;">🔄 前後比較テーブル</button>
+                            </div>
+                        </div>
+                        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                            <span style="display:inline-flex; align-items:center; gap:4px; background:#ffebee; border:1px solid #ef9a9a; border-radius:4px; padding:1px 7px; font-size:11px;">
+                                <span style="font-weight:bold; color:#c62828;">■ 定期開始(<span id="lbl-ws-single-teiki-ward">病棟</span>):</span>
+                                <select id="sel-ws-single-teiki-dow" onchange="onWardTeikiStartDowChange(this.value)" style="font-size:11px; padding:1px 4px; border:1px solid #ef9a9a; border-radius:3px; background:#fff; color:#b71c1c; font-weight:bold;">
+                                    <option value="auto">自動推定</option>
+                                    <option value="1">月曜</option>
+                                    <option value="2">火曜</option>
+                                    <option value="3">水曜</option>
+                                    <option value="4">木曜</option>
+                                    <option value="5">金曜</option>
+                                    <option value="6">土曜</option>
+                                    <option value="0">日曜</option>
+                                </select>
+                            </span>
+                            <span id="badge-ward-summary-changes" style="font-size:11px; padding:2px 8px; border-radius:10px; font-weight:bold; background:#e3f2fd; color:#1565c0;">未取得</span>
+                        </div>
                     </div>
-                    <div style="padding:12px 14px; overflow-x:auto;">
+                    <!-- カレンダー図ビュー（デフォルト表示） -->
+                    <div id="ws-single-rx-calendar-wrap" style="padding:10px 12px;">
+                        <div style="text-align:center; color:#999; padding:24px; font-size:12px;">患者を選択して「⚡ 最新再取得」を実行すると投与期間カレンダー図が表示されます</div>
+                    </div>
+                    <!-- 前後比較テーブルビュー（切替表示） -->
+                    <div id="ws-single-rx-table-wrap" style="display:none; padding:12px 14px; overflow-x:auto;">
                         <table style="width:100%; border-collapse:collapse; font-size:12px;">
                             <thead>
                                 <tr style="background:#f1f8e9;">
-                                    <th id="th-ward-summary-prev" style="width:38%; padding:8px 10px; text-align:left; border:1px solid #dcedc8; color:#2e7d32;">◀ 先週の処方内容 (月〜日)</th>
+                                    <th id="th-ward-summary-prev" style="width:38%; padding:8px 10px; text-align:left; border:1px solid #dcedc8; color:#2e7d32;">◀ 前サイクルの処方内容</th>
                                     <th style="width:14%; padding:8px 10px; text-align:center; border:1px solid #dcedc8; color:#2e7d32;">判定・評価</th>
-                                    <th id="th-ward-summary-curr" style="width:38%; padding:8px 10px; text-align:left; border:1px solid #dcedc8; color:#2e7d32;">▶ 今週の処方内容 (月〜日)</th>
+                                    <th id="th-ward-summary-curr" style="width:38%; padding:8px 10px; text-align:left; border:1px solid #dcedc8; color:#2e7d32;">▶ 今サイクルの処方内容</th>
                                     <th style="width:10%; padding:8px 10px; text-align:center; border:1px solid #dcedc8; color:#2e7d32;">詳細</th>
                                 </tr>
                             </thead>
@@ -1458,13 +1484,32 @@ function generateAbbreviation() {}
                         </table>
                     </div>
 
-                    <!-- ビュー1-B: 処方・持参薬のみ表示（単体患者サマリ形式・全幅カード） -->
+                    <!-- ビュー1-B: 処方・持参薬のみ表示（カレンダー図／前後比較テーブル切替対応・全幅カード） -->
                     <div id="ws-batch-view-rx" style="display:none; background:#f8fafc; border:1px solid #cfd8dc; border-radius:6px; padding:10px;">
                         <div style="background:#f1f8e9; padding:8px 12px; border:1px solid #dcedc8; border-radius:6px; margin-bottom:10px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
-                            <span style="font-size:12px; font-weight:bold; color:#1b5e20;">💊 処方・持参薬のみ表示 <span id="ws-brx-count-badge" style="font-size:11px; color:#555; font-weight:normal; margin-left:6px;"></span></span>
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                                <span style="font-size:12px; font-weight:bold; color:#1b5e20;">💊 処方・持参薬のみ表示 <span id="ws-brx-count-badge" style="font-size:11px; color:#555; font-weight:normal; margin-left:4px;"></span></span>
+                                <div style="display:inline-flex; gap:3px;">
+                                    <button type="button" id="btn-ws-brx-mode-cal" onclick="setWardRxDisplayMode('calendar')" style="padding:2px 9px; font-size:11px; font-weight:bold; border:1px solid #1976d2; background:#1976d2; color:#fff; border-radius:4px; cursor:pointer;">📅 カレンダー図</button>
+                                    <button type="button" id="btn-ws-brx-mode-tbl" onclick="setWardRxDisplayMode('table')" style="padding:2px 9px; font-size:11px; font-weight:bold; border:1px solid #bbb; background:#fff; color:#333; border-radius:4px; cursor:pointer;">🔄 前後比較テーブル</button>
+                                </div>
+                                <span style="display:inline-flex; align-items:center; gap:4px; background:#ffebee; border:1px solid #ef9a9a; border-radius:4px; padding:1px 7px; font-size:11px;">
+                                    <span style="font-weight:bold; color:#c62828;">■ 定期開始(<span id="lbl-ws-batch-teiki-ward">病棟</span>):</span>
+                                    <select id="sel-ws-batch-teiki-dow" onchange="onWardTeikiStartDowChange(this.value)" style="font-size:11px; padding:1px 4px; border:1px solid #ef9a9a; border-radius:3px; background:#fff; color:#b71c1c; font-weight:bold;">
+                                        <option value="auto">自動推定</option>
+                                        <option value="1">月曜</option>
+                                        <option value="2">火曜</option>
+                                        <option value="3">水曜</option>
+                                        <option value="4">木曜</option>
+                                        <option value="5">金曜</option>
+                                        <option value="6">土曜</option>
+                                        <option value="0">日曜</option>
+                                    </select>
+                                </span>
+                            </div>
                             <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:11px;">
                                 <label style="cursor:pointer; margin:0;"><input type="checkbox" id="chk-ws-brx-only-alert" onchange="renderWardBatchRxOnlyTable()"> 変更・定期未発行・定期/持参切れのみ</label>
-                                <label style="cursor:pointer; margin:0;"><input type="checkbox" id="chk-ws-brx-only-diff" onchange="renderWardBatchRxOnlyTable()"> 処方変化行のみ表示 (継続薬を隠す)</label>
+                                <label style="cursor:pointer; margin:0;"><input type="checkbox" id="chk-ws-brx-only-diff" onchange="renderWardBatchRxOnlyTable()"> 処方変化行のみ表示 (テーブル時)</label>
                             </div>
                         </div>
                         <div id="ws-batch-rx-only-container">
@@ -2639,26 +2684,35 @@ var DataManager = (function() {
                 lastReplayTs = maxAppliedTs - 60000;
             }
 
-            var folder = fso.GetFolder(txDir);
-            var fc = new Enumerator(folder.Files);
             var targets = [];
+            try {
+                var folder = fso.GetFolder(txDir);
+                var fc = new Enumerator(folder.Files);
 
-            for (; !fc.atEnd(); fc.moveNext()) {
-                var file = fc.item();
-                var fname = file.Name;
-                
-                if (fname.indexOf("tx_") === 0 && fname.indexOf(".json") !== -1) {
-                    var parts = fname.split("_");
-                    var ts = parseInt(parts[1], 10);
-                    
-                    if (ts <= lastReplayTs) continue;
+                for (; !fc.atEnd(); fc.moveNext()) {
+                    try {
+                        var file = fc.item();
+                        if (!file) continue;
+                        var fname = file.Name;
+                        // .tmp 一時ファイルを除外し、tx_*.json のみ対象とする
+                        if (fname.indexOf("tx_") === 0 && fname.length > 8 && fname.slice(-5) === ".json") {
+                            var parts = fname.split("_");
+                            var ts = parseInt(parts[1], 10);
+                            
+                            if (isNaN(ts) || ts <= lastReplayTs) continue;
 
-                    var txId = fname.replace("tx_", "").replace(".json", "");
+                            var txId = fname.replace("tx_", "").replace(/\.json$/, "");
 
-                    if (!appliedMap[txId]) {
-                        targets.push({ id: txId, ts: ts, path: file.Path });
+                            if (!appliedMap[txId]) {
+                                targets.push({ id: txId, ts: ts, path: file.Path });
+                            }
+                        }
+                    } catch (fileErr) {
+                        // 他PCによる .tmp 削除や archive 移動と競合した場合は安全にスキップ
                     }
                 }
+            } catch (dirErr) {
+                return false;
             }
 
             if (targets.length === 0) return false;
@@ -2916,6 +2970,15 @@ var DataManager = (function() {
                         if (!appData.settings.userCustomTabs) appData.settings.userCustomTabs = {};
                         appData.settings.userCustomTabs[data.userId] = data.tabs;
                         break;
+                    case "UPDATE_WARD_TEIKI_DOW":
+                        if (!appData.settings) appData.settings = {};
+                        if (!appData.settings.wardTeikiStartDows) appData.settings.wardTeikiStartDows = {};
+                        if (data.dow === null || data.dow === "" || data.dow === undefined) {
+                            delete appData.settings.wardTeikiStartDows[data.wardCode];
+                        } else {
+                            appData.settings.wardTeikiStartDows[data.wardCode] = parseInt(data.dow, 10);
+                        }
+                        break;
                 }
                 if (needsInject && typeof window.PatientLogic !== "undefined" && window.PatientLogic.injectMeta) {
                         try {
@@ -2967,10 +3030,11 @@ var DataManager = (function() {
                 var folder = fso.GetFolder(txDir);
                 var fc = new Enumerator(folder.Files);
                 for (; !fc.atEnd(); fc.moveNext()) {
-                    var file = fc.item();
-                    var fname = file.Name;
-                    if (fname.indexOf("tx_") === 0) {
-                        try {
+                    try {
+                        var file = fc.item();
+                        if (!file) continue;
+                        var fname = file.Name;
+                        if (fname.indexOf("tx_") === 0 && fname.length > 8 && fname.slice(-5) === ".json") {
                             var parts = fname.split("_");
                             var fileTs = parseInt(parts[1], 10);
                             
@@ -2979,8 +3043,8 @@ var DataManager = (function() {
                                     fso.MoveFile(file.Path, fso.BuildPath(archiveDir, fname));
                                 }
                             }
-                        } catch(e) {}
-                    }
+                        }
+                    } catch(e) {}
                 }
                 lastArchiveTs = now;
             } catch(e) {}
@@ -19746,18 +19810,19 @@ function renderWardSummaryPanels(todayStr) {
     var chusha = wardSummaryState.chushaOrders || [];
     var notes = wardSummaryState.karteNotes || [];
     var todayDateObj = new Date(todayStr.replace(/-/g, "/"));
-    // カレンダー上の週（月曜日起算）を算出（利用曜日に左右されない固定比較）
-    var dow = todayDateObj.getDay(); // 0:日, 1:月, ..., 6:土
-    var diffToMon = (dow === 0) ? -6 : (1 - dow);
-    var thisMon = addSummaryDaysStr(todayStr, diffToMon);
-    var thisSun = addSummaryDaysStr(thisMon, 6);
-    var lastMon = addSummaryDaysStr(thisMon, -7);
-    var lastSun = addSummaryDaysStr(thisMon, -1);
+    // 病棟の定期処方開始曜日起算で前サイクル(7日) vs 今サイクル(7日)を算出
+    var singleDowInfo = resolveWardTeikiDowInfo(getActiveWardCodeForTeiki(), shoho);
+    var singleCyc = calcWardTeikiCycleDates(todayStr, singleDowInfo.dow);
+    var thisMon = singleCyc.thisStart;
+    var thisSun = singleCyc.thisEnd;
+    var lastMon = singleCyc.prevStart;
+    var lastSun = singleCyc.prevEnd;
+    syncWardTeikiDowSelectors();
 
     var thPrevEl = document.getElementById("th-ward-summary-prev");
-    if (thPrevEl) thPrevEl.innerHTML = "◀ 先週の処方内容 (" + lastMon.slice(5) + "〜" + lastSun.slice(5) + ")";
+    if (thPrevEl) thPrevEl.innerHTML = "◀ 前サイクル (" + lastMon.slice(5) + "〜" + lastSun.slice(5) + ")";
     var thCurrEl = document.getElementById("th-ward-summary-curr");
-    if (thCurrEl) thCurrEl.innerHTML = "▶ 今週の処方内容 (" + thisMon.slice(5) + "〜" + thisSun.slice(5) + ")";
+    if (thCurrEl) thCurrEl.innerHTML = "▶ 今サイクル (" + thisMon.slice(5) + "〜" + thisSun.slice(5) + ")";
 
     // ==========================================
     // 1. 処方変更サマリ (先週 vs 今週 左右比較テーブル)
@@ -20124,6 +20189,29 @@ function renderWardSummaryPanels(todayStr) {
         badgeJisan.innerText = jisanList.length + "剤";
     }
 
+    // 投与期間カレンダー図（処方薬・持参薬・注射薬を統合プロット）の描画
+    var calWrapEl = document.getElementById("ws-single-rx-calendar-wrap");
+    if (calWrapEl) {
+        calWrapEl.innerHTML = buildWardRxCalendarHtml({
+            patientId: pId,
+            shohoOrders: shoho,
+            chushaOrders: chusha,
+            jisanList: jisanList,
+            compareRows: compareRows,
+            todayStr: todayStr,
+            teikiDow: singleDowInfo.dow,
+            teikiSource: singleDowInfo.source,
+            prevStart: lastMon,
+            prevEnd: lastSun,
+            thisStart: thisMon,
+            thisEnd: thisSun
+        });
+    }
+    var sCalW = document.getElementById("ws-single-rx-calendar-wrap");
+    var sTblW = document.getElementById("ws-single-rx-table-wrap");
+    if (sCalW) sCalW.style.display = (wardRxDisplayMode === "calendar") ? "block" : "none";
+    if (sTblW) sTblW.style.display = (wardRxDisplayMode === "table") ? "block" : "none";
+
     // ==========================================
     // 3. 定期処方の更新・切れアラート (直近3日以内)
     // ==========================================
@@ -20393,6 +20481,599 @@ function extractWardDischargeMatches(karteRecords, fallbackNotes, vitalData) {
 // =========================================================
 // モード切替 & 病棟一括チェック機能 (朝の一括確認)
 // =========================================================
+// ==========================================
+// 病棟別・定期処方開始曜日設定 ＆ 投与期間カレンダー図
+// ==========================================
+// 0:日, 1:月, 2:火, 3:水, 4:木, 5:金, 6:土
+var DEFAULT_WARD_TEIKI_START_DOW = {
+    "32": 4, // NICU (木)
+    "33": 4, // 3C (木)
+    "42": 4, // 4B (木)
+    "43": 5, // 4C (金)
+    "51": 4, // 5A (木)
+    "52": 4, // 5B (木)
+    "53": 5, // 5C (金)
+    "61": 4, // 6A (木)
+    "62": 3, // 6B (水)
+    "63": 5  // 6C (金)
+};
+var WARD_DOW_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
+
+// カレンダー図 vs 前後比較テーブルの表示モード（デフォルト: "calendar"）
+var wardRxDisplayMode = "calendar";
+
+function getActiveWardCodeForTeiki() {
+    if (typeof currentWard !== "undefined" && currentWard !== null && currentWard !== "") {
+        return String(currentWard);
+    }
+    return "";
+}
+
+function getConfiguredWardTeikiDow(wardCode) {
+    var code = wardCode ? String(wardCode) : getActiveWardCodeForTeiki();
+    if (!code) return null;
+    try {
+        if (typeof appData !== "undefined" && appData && appData.settings && appData.settings.wardTeikiStartDows) {
+            var sv = appData.settings.wardTeikiStartDows[code];
+            if (sv !== undefined && sv !== null && sv !== "" && !isNaN(parseInt(sv, 10))) {
+                return parseInt(sv, 10);
+            }
+        }
+    } catch (e) {}
+    if (DEFAULT_WARD_TEIKI_START_DOW.hasOwnProperty(code)) {
+        return DEFAULT_WARD_TEIKI_START_DOW[code];
+    }
+    return null;
+}
+
+function inferTeikiDowFromOrders(shohoOrders) {
+    if (!shohoOrders || shohoOrders.length === 0) return null;
+    var bestStart = "";
+    for (var i = 0; i < shohoOrders.length; i++) {
+        var ord = shohoOrders[i];
+        if (!ord || ord.category !== "inhosp_rx" || !ord.rps) continue;
+        var isTeikiHdr = (ord.headerText && ord.headerText.indexOf("[定期]") !== -1);
+        if (!isTeikiHdr) continue;
+        for (var r = 0; r < ord.rps.length; r++) {
+            var s = ord.rps[r].startDate || ord.orderDate || "";
+            if (s && s > bestStart) bestStart = s;
+        }
+    }
+    if (bestStart) {
+        var dt = new Date(bestStart.replace(/-/g, "/"));
+        if (!isNaN(dt.getTime())) return dt.getDay();
+    }
+    return null;
+}
+
+function resolveWardTeikiDowInfo(wardCode, shohoOrders) {
+    var cfg = getConfiguredWardTeikiDow(wardCode);
+    if (cfg !== null) {
+        return { dow: cfg, label: WARD_DOW_LABELS[cfg] || "月", source: "config" };
+    }
+    var inf = inferTeikiDowFromOrders(shohoOrders);
+    if (inf !== null) {
+        return { dow: inf, label: WARD_DOW_LABELS[inf] || "月", source: "inferred" };
+    }
+    return { dow: 1, label: "月", source: "default" };
+}
+
+function calcWardTeikiCycleDates(todayStr, teikiDow) {
+    var dObj = new Date(String(todayStr).replace(/-/g, "/"));
+    var todayDow = dObj.getDay();
+    var targetDow = (typeof teikiDow === "number" && teikiDow >= 0 && teikiDow <= 6) ? teikiDow : 1;
+    var diff = (todayDow - targetDow + 7) % 7;
+    var thisStart = addSummaryDaysStr(todayStr, -diff);
+    var thisEnd = addSummaryDaysStr(thisStart, 6);
+    var prevStart = addSummaryDaysStr(thisStart, -7);
+    var prevEnd = addSummaryDaysStr(thisStart, -1);
+    return {
+        teikiDow: targetDow,
+        dowLabel: WARD_DOW_LABELS[targetDow] || "月",
+        thisStart: thisStart,
+        thisEnd: thisEnd,
+        prevStart: prevStart,
+        prevEnd: prevEnd
+    };
+}
+
+function syncWardTeikiDowSelectors() {
+    var code = getActiveWardCodeForTeiki();
+    var cfg = getConfiguredWardTeikiDow(code);
+    var valStr = (cfg !== null) ? String(cfg) : "auto";
+    var wName = resolveWardBatchDisplayName(code);
+    var selIds = ["sel-ws-single-teiki-dow", "sel-ws-batch-teiki-dow"];
+    for (var i = 0; i < selIds.length; i++) {
+        var el = document.getElementById(selIds[i]);
+        if (el) el.value = valStr;
+    }
+    var lblIds = ["lbl-ws-single-teiki-ward", "lbl-ws-batch-teiki-ward"];
+    for (var j = 0; j < lblIds.length; j++) {
+        var lb = document.getElementById(lblIds[j]);
+        if (lb) lb.innerText = wName;
+    }
+}
+
+function onWardTeikiStartDowChange(val) {
+    var code = getActiveWardCodeForTeiki();
+    if (!code) return;
+    var newDow = (val === "auto" || val === "" || val === null) ? null : parseInt(val, 10);
+    if (typeof appData !== "undefined" && appData) {
+        if (!appData.settings) appData.settings = {};
+        if (!appData.settings.wardTeikiStartDows) appData.settings.wardTeikiStartDows = {};
+        if (newDow === null || isNaN(newDow)) {
+            delete appData.settings.wardTeikiStartDows[code];
+            // デフォルト定義がある病棟を自動に戻したい場合は null で上書きせずデフォルトのままか auto 扱い
+            if (DEFAULT_WARD_TEIKI_START_DOW.hasOwnProperty(code)) {
+                appData.settings.wardTeikiStartDows[code] = "";
+            }
+        } else {
+            appData.settings.wardTeikiStartDows[code] = newDow;
+        }
+    }
+    try {
+        if (typeof DataManager !== "undefined" && typeof DataManager.appendTransaction === "function") {
+            DataManager.appendTransaction("UPDATE_WARD_TEIKI_DOW", { wardCode: code, dow: (newDow === null || isNaN(newDow)) ? "" : newDow });
+        }
+    } catch (e) {}
+    syncWardTeikiDowSelectors();
+
+    // 単体患者サマリが開いていれば即時再計算
+    if (typeof wardSummaryState !== "undefined" && wardSummaryState.patient && typeof renderWardSummaryPanels === "function") {
+        renderWardSummaryPanels();
+    }
+    // 病棟一括チェック結果があれば新しい定期開始曜日で全患者を即時再解析＆再描画
+    if (typeof wardBatchState !== "undefined" && wardBatchState.results && wardBatchState.results.length > 0) {
+        var todayStr = (typeof getTodayYmdStr === "function") ? getTodayYmdStr() : "";
+        if (!todayStr) {
+            var td = new Date();
+            todayStr = ("000" + td.getFullYear()).slice(-4) + "/" + ("0" + (td.getMonth() + 1)).slice(-2) + "/" + ("0" + td.getDate()).slice(-2);
+        }
+        var todayDateObj = new Date(todayStr.replace(/-/g, "/"));
+        var newResults = [];
+        for (var i = 0; i < wardBatchState.results.length; i++) {
+            var oldR = wardBatchState.results[i];
+            var dowInfo = resolveWardTeikiDowInfo(code, oldR.shohoOrders || []);
+            var cyc = calcWardTeikiCycleDates(todayStr, dowInfo.dow);
+            var kRecs = [];
+            var pidStr = oldR.patient ? String(oldR.patient.id || "") : "";
+            if (typeof wardSummaryCache !== "undefined" && wardSummaryCache.karte && wardSummaryCache.karte[pidStr]) {
+                kRecs = wardSummaryCache.karte[pidStr].karteRecords || [];
+            }
+            var reAnalyzed = analyzeSinglePatientForBatch(
+                oldR.patient,
+                oldR.shohoOrders || [],
+                oldR.chushaOrders || [],
+                kRecs,
+                todayStr,
+                todayDateObj,
+                cyc.thisStart,
+                cyc.thisEnd,
+                cyc.prevStart,
+                cyc.prevEnd,
+                oldR.labData,
+                oldR.vitalData,
+                dowInfo
+            );
+            // 退院ワードのみ取得モード等で karte キャッシュがない場合は既存の dischargeMatches を保持
+            if ((!kRecs || kRecs.length === 0) && oldR.dischargeMatches && oldR.dischargeMatches.length > 0) {
+                reAnalyzed.dischargeMatches = oldR.dischargeMatches;
+                reAnalyzed.hasAction = true;
+            }
+            newResults.push(reAnalyzed);
+        }
+        wardBatchState.results = newResults;
+        if (typeof renderWardBatchTable === "function") renderWardBatchTable();
+        if (wardBatchState.currentView === "rx" && typeof renderWardBatchRxOnlyTable === "function") renderWardBatchRxOnlyTable();
+        if (wardBatchState.currentView === "text") {
+            if (typeof renderWardBatchRichSummary === "function") renderWardBatchRichSummary();
+            var txtEl = document.getElementById("txt-ws-batch-summary");
+            if (txtEl && typeof buildWardBatchSummaryText === "function") txtEl.value = buildWardBatchSummaryText();
+        }
+    }
+}
+
+function setWardRxDisplayMode(mode) {
+    wardRxDisplayMode = (mode === "table") ? "table" : "calendar";
+    // 単体患者サマリの表示切替
+    var sCal = document.getElementById("ws-single-rx-calendar-wrap");
+    var sTbl = document.getElementById("ws-single-rx-table-wrap");
+    var btnSCal = document.getElementById("btn-ws-single-rxmode-cal");
+    var btnSTbl = document.getElementById("btn-ws-single-rxmode-tbl");
+    if (sCal) sCal.style.display = (wardRxDisplayMode === "calendar") ? "block" : "none";
+    if (sTbl) sTbl.style.display = (wardRxDisplayMode === "table") ? "block" : "none";
+    if (btnSCal) {
+        btnSCal.style.background = (wardRxDisplayMode === "calendar") ? "#1976d2" : "#fff";
+        btnSCal.style.color = (wardRxDisplayMode === "calendar") ? "#fff" : "#333";
+        btnSCal.style.borderColor = (wardRxDisplayMode === "calendar") ? "#1976d2" : "#bbb";
+    }
+    if (btnSTbl) {
+        btnSTbl.style.background = (wardRxDisplayMode === "table") ? "#1976d2" : "#fff";
+        btnSTbl.style.color = (wardRxDisplayMode === "table") ? "#fff" : "#333";
+        btnSTbl.style.borderColor = (wardRxDisplayMode === "table") ? "#1976d2" : "#bbb";
+    }
+    // 一括チェック「処方・持参薬のみ」のボタン切替＆再描画
+    var btnBCal = document.getElementById("btn-ws-brx-mode-cal");
+    var btnBTbl = document.getElementById("btn-ws-brx-mode-tbl");
+    if (btnBCal) {
+        btnBCal.style.background = (wardRxDisplayMode === "calendar") ? "#1976d2" : "#fff";
+        btnBCal.style.color = (wardRxDisplayMode === "calendar") ? "#fff" : "#333";
+        btnBCal.style.borderColor = (wardRxDisplayMode === "calendar") ? "#1976d2" : "#bbb";
+    }
+    if (btnBTbl) {
+        btnBTbl.style.background = (wardRxDisplayMode === "table") ? "#1976d2" : "#fff";
+        btnBTbl.style.color = (wardRxDisplayMode === "table") ? "#fff" : "#333";
+        btnBTbl.style.borderColor = (wardRxDisplayMode === "table") ? "#1976d2" : "#bbb";
+    }
+    if (typeof wardBatchState !== "undefined" && wardBatchState.results && wardBatchState.results.length > 0) {
+        if (wardBatchState.currentView === "rx" && typeof renderWardBatchRxOnlyTable === "function") {
+            renderWardBatchRxOnlyTable();
+        }
+        // 全体一覧テーブルの展開エリアもモード同期
+        for (var i = 0; i < wardBatchState.results.length; i++) {
+            var pid = wardBatchState.results[i].patient ? String(wardBatchState.results[i].patient.id || "") : "";
+            if (pid) toggleBatchInlineRxMode(pid, wardRxDisplayMode);
+        }
+    }
+}
+
+function toggleBatchInlineRxMode(pIdEsc, mode) {
+    var calEl = document.getElementById("ws-inline-rx-cal-" + pIdEsc);
+    var tblEl = document.getElementById("ws-inline-rx-tbl-" + pIdEsc);
+    var bCal = document.getElementById("btn-ws-inline-rxmode-cal-" + pIdEsc);
+    var bTbl = document.getElementById("btn-ws-inline-rxmode-tbl-" + pIdEsc);
+    var isCal = (mode !== "table");
+    if (calEl) calEl.style.display = isCal ? "block" : "none";
+    if (tblEl) tblEl.style.display = isCal ? "none" : "block";
+    if (bCal) {
+        bCal.style.background = isCal ? "#1976d2" : "#fff";
+        bCal.style.color = isCal ? "#fff" : "#333";
+        bCal.style.borderColor = isCal ? "#1976d2" : "#bbb";
+    }
+    if (bTbl) {
+        bTbl.style.background = !isCal ? "#1976d2" : "#fff";
+        bTbl.style.color = !isCal ? "#fff" : "#333";
+        bTbl.style.borderColor = !isCal ? "#1976d2" : "#bbb";
+    }
+}
+
+function buildWardRxCalendarHtml(opts) {
+    opts = opts || {};
+    var shohoOrders = opts.shohoOrders || [];
+    var chushaOrders = opts.chushaOrders || [];
+    var jisanList = opts.jisanList || [];
+    var compareRows = opts.compareRows || [];
+    var todayStr = opts.todayStr || ((typeof getTodayYmdStr === "function") ? getTodayYmdStr() : "");
+    if (!todayStr) {
+        var td0 = new Date();
+        todayStr = ("000" + td0.getFullYear()).slice(-4) + "/" + ("0" + (td0.getMonth() + 1)).slice(-2) + "/" + ("0" + td0.getDate()).slice(-2);
+    }
+    var teikiDow = (typeof opts.teikiDow === "number") ? opts.teikiDow : 1;
+    var teikiSource = opts.teikiSource || "config";
+    var cyc = (opts.prevStart && opts.thisStart)
+        ? { prevStart: opts.prevStart, prevEnd: opts.prevEnd, thisStart: opts.thisStart, thisEnd: opts.thisEnd, teikiDow: teikiDow, dowLabel: WARD_DOW_LABELS[teikiDow] || "月" }
+        : calcWardTeikiCycleDates(todayStr, teikiDow);
+
+    // 表示範囲：前サイクル開始日（定期開始曜日）から17日間（前サイクル7日＋今サイクル7日＋次サイクル先頭3日）
+    var calStart = cyc.prevStart;
+    var calDaysCount = 17;
+    var calDates = [];
+    var calDateIndex = {};
+    for (var d = 0; d < calDaysCount; d++) {
+        var ds = addSummaryDaysStr(calStart, d);
+        var dtObj = new Date(ds.replace(/-/g, "/"));
+        var dDow = dtObj.getDay();
+        calDates.push({
+            str: ds,
+            mmdd: ds.slice(5),
+            dow: dDow,
+            dowLbl: WARD_DOW_LABELS[dDow],
+            isToday: (ds === todayStr),
+            isTeikiStart: (dDow === teikiDow),
+            isPastOrToday: (ds <= todayStr)
+        });
+        calDateIndex[ds] = d;
+    }
+    var calEnd = calDates[calDates.length - 1].str;
+
+    // 比較結果マップ（薬品名 -> compareRow）
+    var cmpMap = {};
+    for (var ci = 0; ci < compareRows.length; ci++) {
+        if (compareRows[ci] && compareRows[ci].drugName) {
+            cmpMap[compareRows[ci].drugName] = compareRows[ci];
+        }
+    }
+
+    // 1. 処方薬（院内処方 inhosp_rx）・注射薬（chushaOrders）を行ごとに集約
+    function collectOrderRows(orders, isChusha) {
+        var rowMap = {};
+        var rowList = [];
+        for (var oi = 0; oi < orders.length; oi++) {
+            var ord = orders[oi];
+            if (!ord || !ord.rps) continue;
+            if (!isChusha && (ord.category === "jisan_order" || ord.category === "jisan_kennin")) continue;
+            var ordDate = ord.orderDate || todayStr;
+            var kindTag = "";
+            if (isChusha) {
+                kindTag = "注射";
+            } else if (ord.headerText && ord.headerText.indexOf("[定期]") !== -1) {
+                kindTag = "定期";
+            } else if (ord.headerText && ord.headerText.indexOf("[退院]") !== -1) {
+                kindTag = "退院";
+            } else if (ord.headerText && ord.headerText.indexOf("[臨時]") !== -1) {
+                kindTag = "臨時";
+            }
+            for (var ri = 0; ri < ord.rps.length; ri++) {
+                var rp = ord.rps[ri];
+                var sDate = rp.startDate || ordDate;
+                var eDate = rp.endDate || (rp.duration ? addSummaryDaysStr(sDate, rp.duration - 1) : sDate);
+                if (!sDate) continue;
+                // カレンダー範囲に1日も重ならないオーダは除外
+                if (eDate < calStart || sDate > calEnd) continue;
+
+                var rawUsage = rp.usageText || (isChusha ? "注射" : "");
+                var cleanUsage = trimSummaryStr(rawUsage.replace(/\s*\d+\s*日分\s*$/g, ""));
+                var isTonyo = !!rp.isTonyo;
+                var drugs = rp.drugs || [];
+                for (var di = 0; di < drugs.length; di++) {
+                    var dName = drugs[di];
+                    if (!dName) continue;
+                    var subCat = (typeof detectSummaryRpSubCategory === "function") ? detectSummaryRpSubCategory(isChusha ? "0031" : "0011", dName, rawUsage) : "";
+                    var isGaiyo = (subCat === "外用" || !!rp.isGaiyo);
+                    var rKey = (isChusha ? "ch_" : "rx_") + dName;
+                    if (!rowMap[rKey]) {
+                        rowMap[rKey] = {
+                            name: dName,
+                            usage: cleanUsage || rawUsage,
+                            latestStart: sDate,
+                            latestKindTag: isTonyo ? "頓用" : (isGaiyo ? "外用" : kindTag),
+                            isChusha: isChusha,
+                            isTonyo: isTonyo,
+                            isGaiyo: isGaiyo,
+                            cmp: cmpMap[dName] || null,
+                            marks: {} // dateStr -> { sym, tip, isTeiki, isTonyo }
+                        };
+                        rowList.push(rowMap[rKey]);
+                    }
+                    var entry = rowMap[rKey];
+                    if (sDate >= entry.latestStart) {
+                        entry.latestStart = sDate;
+                        if (cleanUsage) entry.usage = cleanUsage;
+                        entry.latestKindTag = isTonyo ? "頓用" : (isGaiyo ? "外用" : (kindTag || entry.latestKindTag));
+                    }
+
+                    // 期間内の各日にプロット（最大31日ガード）
+                    if (isTonyo || isGaiyo) {
+                        if (calDateIndex.hasOwnProperty(sDate)) {
+                            entry.marks[sDate] = {
+                                sym: isTonyo ? "＊" : (sDate <= todayStr ? "●" : "○"),
+                                tip: sDate.slice(5) + " " + dName + " / " + (cleanUsage || rawUsage) + (kindTag ? " [" + kindTag + "]" : ""),
+                                isTonyo: isTonyo,
+                                isTeiki: (kindTag === "定期")
+                            };
+                        }
+                    } else {
+                        var curD = (sDate < calStart) ? calStart : sDate;
+                        var endD = (eDate > calEnd) ? calEnd : eDate;
+                        var guard = 0;
+                        while (curD <= endD && guard < 31) {
+                            if (calDateIndex.hasOwnProperty(curD)) {
+                                entry.marks[curD] = {
+                                    sym: (curD <= todayStr) ? "●" : "○",
+                                    tip: curD.slice(5) + " " + dName + " / " + (cleanUsage || rawUsage) + (kindTag ? " [" + kindTag + "]" : ""),
+                                    isTonyo: false,
+                                    isTeiki: (kindTag === "定期")
+                                };
+                            }
+                            curD = addSummaryDaysStr(curD, 1);
+                            guard++;
+                        }
+                    }
+                }
+            }
+        }
+        // 変更・中止・追加の薬剤を上に、続けて定期・継続薬を並べる
+        var prioMap = { stopped: 1, changed: 2, added: 3, unchanged: 4 };
+        rowList.sort(function(a, b) {
+            var pa = a.cmp ? (prioMap[a.cmp.status] || 5) : 5;
+            var pb = b.cmp ? (prioMap[b.cmp.status] || 5) : 5;
+            if (pa !== pb) return pa - pb;
+            return String(a.name).localeCompare(String(b.name));
+        });
+        return rowList;
+    }
+
+    var rxRows = collectOrderRows(shohoOrders, false);
+    var chRows = collectOrderRows(chushaOrders, true);
+
+    // 2. 持参薬行の生成
+    var jisanRows = [];
+    for (var ji = 0; ji < jisanList.length; ji++) {
+        var jItem = jisanList[ji];
+        var jMarks = {};
+        var jStart = jItem.startDate || "";
+        var jEnd = jItem.endDate || jStart;
+        if (jItem.isGaiyo) {
+            if (jStart && calDateIndex.hasOwnProperty(jStart)) {
+                jMarks[jStart] = { sym: "●", tip: jStart.slice(5) + " [持参外用開始] " + jItem.name };
+            }
+            // 外用持参薬は開始日以降〜本日まで薄い継続ドット表示
+            if (jStart) {
+                var gc = (jStart < calStart) ? calStart : jStart;
+                var ge = (todayStr < calEnd) ? todayStr : calEnd;
+                var gg = 0;
+                while (gc <= ge && gg < 31) {
+                    if (calDateIndex.hasOwnProperty(gc) && !jMarks[gc]) {
+                        jMarks[gc] = { sym: "・", tip: gc.slice(5) + " [持参外用継続] " + jItem.name };
+                    }
+                    gc = addSummaryDaysStr(gc, 1);
+                    gg++;
+                }
+            }
+        } else if (jStart && jEnd) {
+            var jc = (jStart < calStart) ? calStart : jStart;
+            var je = (jEnd > calEnd) ? calEnd : jEnd;
+            var jg = 0;
+            while (jc <= je && jg < 31) {
+                if (calDateIndex.hasOwnProperty(jc)) {
+                    jMarks[jc] = {
+                        sym: (jc <= todayStr) ? "●" : "○",
+                        tip: jc.slice(5) + " [持参薬] " + jItem.name + " / " + (jItem.inst || "") + " (" + jStart.slice(5) + "〜" + jEnd.slice(5) + ")"
+                    };
+                }
+                jc = addSummaryDaysStr(jc, 1);
+                jg++;
+            }
+        }
+        jisanRows.push({ item: jItem, marks: jMarks });
+    }
+
+    if (rxRows.length === 0 && jisanRows.length === 0 && chRows.length === 0) {
+        return '<div style="color:#888; font-size:11px; padding:10px; background:#fafafa; border:1px dashed #cfd8dc; border-radius:4px; text-align:center;">表示期間（' + calStart.slice(5) + '〜' + calEnd.slice(5) + '）内の処方・持参薬・注射データはありません</div>';
+    }
+
+    // 凡例・サイクル説明バー
+    var srcNote = (teikiSource === "inferred") ? " (自動推定)" : "";
+    var html = '<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px; padding:4px 8px; background:#f8fafc; border:1px solid #e0e0e0; border-radius:4px; font-size:10px; color:#444;">' +
+        '<div>' +
+            '<span style="font-weight:bold; color:#1565c0;">📅 サイクル比較:</span> ' +
+            '前(' + cyc.prevStart.slice(5) + '〜' + cyc.prevEnd.slice(5) + ') vs 今(' + cyc.thisStart.slice(5) + '〜' + cyc.thisEnd.slice(5) + ') ' +
+            '<span style="background:#ffebee; color:#c62828; border:1px solid #ef9a9a; padding:0 5px; border-radius:3px; font-weight:bold; margin-left:4px;">■ 赤線: 定期開始(' + escapeHtml(cyc.dowLabel) + '曜' + srcNote + ')</span>' +
+        '</div>' +
+        '<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">' +
+            '<span><b style="color:#1a237e;">●</b> 投与済</span>' +
+            '<span><b style="color:#1976d2;">○</b> 投与予定</span>' +
+            '<span><b style="color:#6a1b9a;">＊</b> 頓用</span>' +
+            '<span style="border:1.5px solid #fb8c00; background:#fffde7; padding:0 4px; border-radius:2px; font-weight:bold; color:#e65100;">本日(' + todayStr.slice(5) + ')</span>' +
+        '</div>' +
+        '</div>';
+
+    // テーブル開始
+    html += '<div style="overflow-x:auto;">' +
+        '<table style="width:100%; border-collapse:collapse; font-size:11px; background:#fff;">' +
+        '<thead><tr style="background:#eceff1; color:#263238;">' +
+        '<th style="min-width:170px; width:26%; padding:4px 6px; text-align:left; border:1px solid #cfd8dc;">薬品名 / 用法</th>' +
+        '<th style="min-width:96px; width:13%; padding:4px 4px; text-align:center; border:1px solid #cfd8dc;">判定 / 残日数</th>';
+
+    for (var h = 0; h < calDates.length; h++) {
+        var cd = calDates[h];
+        var dCol = (cd.dow === 0) ? "#d32f2f" : ((cd.dow === 6) ? "#1565c0" : "#37474f");
+        var thBg = cd.isToday ? "#fff8e1" : ((cd.dow === 0) ? "#fff5f5" : ((cd.dow === 6) ? "#f3f8ff" : "#eceff1"));
+        var thBdrL = cd.isToday ? "2px solid #fb8c00" : "1px solid #cfd8dc";
+        var thBdrR = cd.isToday ? "2px solid #fb8c00" : "1px solid #cfd8dc";
+        var thBdrT = cd.isToday ? "2px solid #fb8c00" : "1px solid #cfd8dc";
+        var redBar = cd.isTeikiStart ? '<div style="height:4px; background:#e53935; margin:2px 1px 0 1px; border-radius:1px;" title="定期処方開始曜日 (' + cd.dowLbl + ')"></div>' : '<div style="height:4px; margin-top:2px;"></div>';
+        html += '<th style="width:3.5%; min-width:26px; padding:3px 1px 2px 1px; text-align:center; font-size:10px; line-height:1.15; color:' + dCol + '; background:' + thBg + '; border-top:' + thBdrT + '; border-left:' + thBdrL + '; border-right:' + thBdrR + '; border-bottom:1px solid #cfd8dc; white-space:nowrap;">' +
+            cd.mmdd + '<br>(' + cd.dowLbl + ')' + redBar + '</th>';
+    }
+    html += '</tr></thead><tbody>';
+
+    function renderGroupBanner(label, bg, fg, bdr) {
+        return '<tr style="background:' + bg + '; color:' + fg + ';"><td colspan="' + (calDates.length + 2) + '" style="padding:3px 8px; font-size:11px; font-weight:bold; border:1px solid ' + bdr + ';">' + label + '</td></tr>';
+    }
+
+    function renderDateCells(marks, dotColorPast, dotColorFuture, rowBgDefault, isMissingRow) {
+        var cHtml = "";
+        for (var ci2 = 0; ci2 < calDates.length; ci2++) {
+            var cd2 = calDates[ci2];
+            var mk = marks[cd2.str];
+            var cellBg = cd2.isToday ? "#fffde7" : (isMissingRow && cd2.str >= cyc.thisStart && cd2.str <= cyc.thisEnd ? "#fff5f5" : rowBgDefault);
+            var bL = cd2.isToday ? "2px solid #fb8c00" : (cd2.isTeikiStart ? "1px solid #ef9a9a" : "1px solid #e0e0e0");
+            var bR = cd2.isToday ? "2px solid #fb8c00" : "1px solid #e0e0e0";
+            var content = "";
+            var tipAttr = "";
+            if (mk) {
+                var symCol = mk.isTonyo ? "#6a1b9a" : (cd2.isPastOrToday ? dotColorPast : dotColorFuture);
+                content = '<span style="color:' + symCol + '; font-size:13px; font-weight:bold; line-height:1;">' + mk.sym + '</span>';
+                tipAttr = ' title="' + escapeHtml(mk.tip || "") + '"';
+            }
+            cHtml += '<td' + tipAttr + ' style="padding:2px 0; text-align:center; vertical-align:middle; background:' + cellBg + '; border-top:1px solid #e0e0e0; border-bottom:1px solid #e0e0e0; border-left:' + bL + '; border-right:' + bR + ';">' + content + '</td>';
+        }
+        return cHtml;
+    }
+
+    function buildKindMiniTag(tag) {
+        if (!tag) return "";
+        var bg = "#eceff1", col = "#455a64";
+        if (tag === "定期") { bg = "#e3f2fd"; col = "#1565c0"; }
+        else if (tag === "臨時") { bg = "#fff3e0"; col = "#e65100"; }
+        else if (tag === "頓用") { bg = "#f3e5f5"; col = "#6a1b9a"; }
+        else if (tag === "外用") { bg = "#e0f2f1"; col = "#00695c"; }
+        else if (tag === "注射") { bg = "#e0f7fa"; col = "#006064"; }
+        return '<span style="display:inline-block; background:' + bg + '; color:' + col + '; font-size:9px; font-weight:bold; padding:0 4px; border-radius:3px; margin-right:3px; vertical-align:middle;">' + escapeHtml(tag) + '</span>';
+    }
+
+    // (A) 処方薬グループ
+    if (rxRows.length > 0) {
+        html += renderGroupBanner("💊 処方薬 (" + rxRows.length + "剤)", "#e3f2fd", "#0d47a1", "#90caf9");
+        for (var r1 = 0; r1 < rxRows.length; r1++) {
+            var rr = rxRows[r1];
+            var isStopped = (rr.cmp && rr.cmp.status === "stopped");
+            var rowBg = isStopped ? "#fffafa" : ((rr.cmp && rr.cmp.status === "changed") ? "#fffaf0" : ((rr.cmp && rr.cmp.status === "added") ? "#f4fbff" : "#fff"));
+            var stHtml = '<span style="color:#999; font-size:10px;">-</span>';
+            if (rr.cmp) {
+                stHtml = '<span class="ws-badge ws-badge-' + rr.cmp.status + '" style="font-size:10px;">' + escapeHtml(rr.cmp.statusLabel) + '</span>';
+                if (isStopped) {
+                    stHtml += '<div style="font-size:9px; color:#c62828; margin-top:1px;">' + cyc.thisStart.slice(5) + '〜未処方</div>';
+                }
+            }
+            html += '<tr>' +
+                '<td style="padding:3px 6px; border:1px solid #e0e0e0; background:' + rowBg + '; vertical-align:middle;">' +
+                    buildKindMiniTag(rr.latestKindTag) + '<b style="color:' + (isStopped ? '#c62828' : '#212529') + ';">' + escapeHtml(rr.name) + '</b>' +
+                    (rr.usage ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(rr.usage) + '</div>' : '') +
+                '</td>' +
+                '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + rowBg + '; text-align:center; vertical-align:middle;">' + stHtml + '</td>' +
+                renderDateCells(rr.marks, "#1a237e", "#1976d2", rowBg, isStopped) +
+                '</tr>';
+        }
+    }
+
+    // (B) 持参薬グループ
+    if (jisanRows.length > 0) {
+        html += renderGroupBanner("🎒 持参薬（医師再開指示分: " + jisanRows.length + "剤）", "#fff8e1", "#e65100", "#ffe082");
+        for (var j1 = 0; j1 < jisanRows.length; j1++) {
+            var jr = jisanRows[j1];
+            var ji0 = jr.item;
+            var jBg = (ji0.switchedToInhosp || ji0.acked) ? "#f8fbf8" : ((!ji0.isGaiyo && ji0.remDays <= 3) ? "#fff9fa" : "#fff");
+            var jStatusCell = buildWardJisanStatusCellHtml(opts.patientId || "", ji0);
+            if (!ji0.isGaiyo && ji0.endDate && ji0.endDate > calEnd) {
+                jStatusCell += '<div style="font-size:9px; color:#2e7d32; margin-top:1px;">〜' + escapeHtml(ji0.endDate.slice(5)) + '</div>';
+            }
+            html += '<tr>' +
+                '<td style="padding:3px 6px; border:1px solid #e0e0e0; background:' + jBg + '; vertical-align:middle;">' +
+                    '<span style="display:inline-block; background:#fce4ec; color:#ad1457; font-size:9px; font-weight:bold; padding:0 4px; border-radius:3px; margin-right:3px;">持参</span>' +
+                    '<b>' + escapeHtml(ji0.name) + '</b>' +
+                    (ji0.inst ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(ji0.inst) + '</div>' : '') +
+                '</td>' +
+                '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + jBg + '; text-align:center; vertical-align:middle;">' + jStatusCell + '</td>' +
+                renderDateCells(jr.marks, "#2e7d32", "#43a047", jBg, false) +
+                '</tr>';
+        }
+    }
+
+    // (C) 注射薬グループ
+    if (chRows.length > 0) {
+        html += renderGroupBanner("💉 注射薬 (" + chRows.length + "剤)", "#e0f2f1", "#00695c", "#80cbc4");
+        for (var c1 = 0; c1 < chRows.length; c1++) {
+            var cr0 = chRows[c1];
+            var isCStopped = (cr0.cmp && cr0.cmp.status === "stopped");
+            var cBg = isCStopped ? "#fffafa" : "#fff";
+            var cStHtml = cr0.cmp ? ('<span class="ws-badge ws-badge-' + cr0.cmp.status + '" style="font-size:10px;">' + escapeHtml(cr0.cmp.statusLabel) + '</span>') : '<span style="color:#999; font-size:10px;">-</span>';
+            html += '<tr>' +
+                '<td style="padding:3px 6px; border:1px solid #e0e0e0; background:' + cBg + '; vertical-align:middle;">' +
+                    buildKindMiniTag("注射") + '<b>' + escapeHtml(cr0.name) + '</b>' +
+                    (cr0.usage ? '<div style="font-size:10px; color:#666; line-height:1.2;">' + escapeHtml(cr0.usage) + '</div>' : '') +
+                '</td>' +
+                '<td style="padding:3px 4px; border:1px solid #e0e0e0; background:' + cBg + '; text-align:center; vertical-align:middle;">' + cStHtml + '</td>' +
+                renderDateCells(cr0.marks, "#00695c", "#00897b", cBg, false) +
+                '</tr>';
+        }
+    }
+
+    html += '</tbody></table></div>';
+    return html;
+}
+
 function resolveWardBatchDisplayName(wardCode) {
     var codeStr = (wardCode !== undefined && wardCode !== null) ? String(wardCode) : "";
     if (!codeStr) return "現在の病棟";
@@ -20405,10 +21086,12 @@ function resolveWardBatchDisplayName(wardCode) {
 
 function updateWardBatchWardLabel() {
     var lbl = document.getElementById("ws-batch-ward-label");
-    if (!lbl) return;
-    var list = (typeof getCurrentPatientsList === "function") ? (getCurrentPatientsList() || []) : [];
-    var wName = (typeof currentWard !== "undefined" && currentWard) ? resolveWardBatchDisplayName(currentWard) : "現在の病棟";
-    lbl.innerText = wName + " (" + list.length + "名)";
+    if (lbl) {
+        var list = (typeof getCurrentPatientsList === "function") ? (getCurrentPatientsList() || []) : [];
+        var wName = (typeof currentWard !== "undefined" && currentWard) ? resolveWardBatchDisplayName(currentWard) : "現在の病棟";
+        lbl.innerText = wName + " (" + list.length + "名)";
+    }
+    syncWardTeikiDowSelectors();
 }
 
 var wardBatchState = {
@@ -20662,7 +21345,9 @@ function startWardBatchFetch(fetchMode) {
                 effVital = wardSummaryCache.labVital[pidKey].vitalData || null;
             }
 
-            var analyzed = analyzeSinglePatientForBatch(pObj, effShoho, effChusha, discRecs, todayStr, todayDateObj, thisMon, thisSun, lastMon, lastSun, effLab, effVital);
+            var patDowInfo = resolveWardTeikiDowInfo(getActiveWardCodeForTeiki(), effShoho);
+            var patCyc = calcWardTeikiCycleDates(todayStr, patDowInfo.dow);
+            var analyzed = analyzeSinglePatientForBatch(pObj, effShoho, effChusha, discRecs, todayStr, todayDateObj, patCyc.thisStart, patCyc.thisEnd, patCyc.prevStart, patCyc.prevEnd, effLab, effVital, patDowInfo);
             wardBatchState.results.push(analyzed);
 
             idx++;
@@ -20976,7 +21661,7 @@ function buildWardJisanStatusCellHtml(pId, ji, remOverride) {
     return '<span class="ws-rem-safe">残り ' + remVal + ' 日</span>';
 }
 
-function analyzeSinglePatientForBatch(pObj, shoho, chusha, karteRecs, todayStr, todayDateObj, thisMon, thisSun, lastMon, lastSun, labData, vitalData) {
+function analyzeSinglePatientForBatch(pObj, shoho, chusha, karteRecs, todayStr, todayDateObj, thisMon, thisSun, lastMon, lastSun, labData, vitalData, dowInfo) {
     // 1. 処方比較 & 今週の定期処方発行チェック
     var prevMap = {};
     var currMap = {};
@@ -21227,6 +21912,9 @@ function analyzeSinglePatientForBatch(pObj, shoho, chusha, karteRecs, todayStr, 
     var hasAction = (compareChanges.length > 0 || teikiIssuanceStatus === "missing" || jisanAlerts.length > 0 || teikiAlerts.length > 0 || dischargeMatches.length > 0 || hasLabAlert || hasVitalAlert);
     return {
         patient: pObj,
+        todayStr: todayStr,
+        teikiDow: (dowInfo && typeof dowInfo.dow === "number") ? dowInfo.dow : 1,
+        teikiSource: (dowInfo && dowInfo.source) ? dowInfo.source : "config",
         thisMon: thisMon,
         thisSun: thisSun,
         lastMon: lastMon,
@@ -21325,16 +22013,45 @@ function buildBatchInlineDetailHtml(row) {
             '</div>';
     }
 
-    // 1. 左右前後比較テーブル
-    html += '<div style="font-size:12px; font-weight:bold; color:#0d47a1; margin-bottom:6px;">🔄 処方前後比較 (' + row.lastMon.slice(5) + '〜' + row.lastSun.slice(5) + ' vs ' + row.thisMon.slice(5) + '〜' + row.thisSun.slice(5) + ')</div>';
+    // 1. 処方・持参薬・注射（カレンダー図[デフォルト] ⇄ 前後比較テーブル切替）
+    var isCalDef = (wardRxDisplayMode !== "table");
+    var pIdAttrEsc = escapeHtml(pIdKey);
+    html += '<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">' +
+        '<span style="font-size:12px; font-weight:bold; color:#0d47a1;">📅 処方・持参薬・注射 推移 (' + row.lastMon.slice(5) + '〜' + row.lastSun.slice(5) + ' vs ' + row.thisMon.slice(5) + '〜' + row.thisSun.slice(5) + ')</span>' +
+        '<div style="display:inline-flex; gap:3px;">' +
+            '<button type="button" id="btn-ws-inline-rxmode-cal-' + pIdAttrEsc + '" onclick="toggleBatchInlineRxMode(\'' + pIdAttrEsc + '\', \'calendar\')" style="padding:1px 8px; font-size:10px; font-weight:bold; border:1px solid ' + (isCalDef ? '#1976d2' : '#bbb') + '; background:' + (isCalDef ? '#1976d2' : '#fff') + '; color:' + (isCalDef ? '#fff' : '#333') + '; border-radius:3px; cursor:pointer;">📅 カレンダー図</button>' +
+            '<button type="button" id="btn-ws-inline-rxmode-tbl-' + pIdAttrEsc + '" onclick="toggleBatchInlineRxMode(\'' + pIdAttrEsc + '\', \'table\')" style="padding:1px 8px; font-size:10px; font-weight:bold; border:1px solid ' + (!isCalDef ? '#1976d2' : '#bbb') + '; background:' + (!isCalDef ? '#1976d2' : '#fff') + '; color:' + (!isCalDef ? '#fff' : '#333') + '; border-radius:3px; cursor:pointer;">🔄 前後比較テーブル</button>' +
+        '</div>' +
+        '</div>';
+
+    // (1-A) カレンダー図ビュー
+    html += '<div id="ws-inline-rx-cal-' + pIdAttrEsc + '" style="display:' + (isCalDef ? 'block' : 'none') + '; margin-bottom:8px;">' +
+        buildWardRxCalendarHtml({
+            patientId: pIdKey,
+            shohoOrders: row.shohoOrders || [],
+            chushaOrders: row.chushaOrders || [],
+            jisanList: row.jisanList || [],
+            compareRows: row.compareRows || [],
+            todayStr: row.todayStr || "",
+            teikiDow: row.teikiDow,
+            teikiSource: row.teikiSource,
+            prevStart: row.lastMon,
+            prevEnd: row.lastSun,
+            thisStart: row.thisMon,
+            thisEnd: row.thisSun
+        }) +
+        '</div>';
+
+    // (1-B) 前後比較テーブル＋持参薬テーブルビュー
+    html += '<div id="ws-inline-rx-tbl-' + pIdAttrEsc + '" style="display:' + (!isCalDef ? 'block' : 'none') + ';">';
     if (!row.compareRows || row.compareRows.length === 0) {
         html += '<div style="color:#888; font-size:11px; margin-bottom:8px;">対象期間の処方・注射オーダはありません</div>';
     } else {
         html += '<table style="width:100%; border-collapse:collapse; font-size:11px; background:#fff; margin-bottom:10px;">' +
             '<thead><tr style="background:#f1f8e9;">' +
-            '<th style="width:38%; padding:5px 8px; text-align:left; border:1px solid #dcedc8; color:#2e7d32;">◀ 先週 (' + row.lastMon.slice(5) + '〜' + row.lastSun.slice(5) + ')</th>' +
+            '<th style="width:38%; padding:5px 8px; text-align:left; border:1px solid #dcedc8; color:#2e7d32;">◀ 前サイクル (' + row.lastMon.slice(5) + '〜' + row.lastSun.slice(5) + ')</th>' +
             '<th style="width:14%; padding:5px 8px; text-align:center; border:1px solid #dcedc8; color:#2e7d32;">判定</th>' +
-            '<th style="width:38%; padding:5px 8px; text-align:left; border:1px solid #dcedc8; color:#2e7d32;">▶ 今週 (' + row.thisMon.slice(5) + '〜' + row.thisSun.slice(5) + ')</th>' +
+            '<th style="width:38%; padding:5px 8px; text-align:left; border:1px solid #dcedc8; color:#2e7d32;">▶ 今サイクル (' + row.thisMon.slice(5) + '〜' + row.thisSun.slice(5) + ')</th>' +
             '<th style="width:10%; padding:5px 8px; text-align:center; border:1px solid #dcedc8; color:#2e7d32;">詳細</th>' +
             '</tr></thead><tbody>';
         for (var i = 0; i < row.compareRows.length; i++) {
@@ -21387,6 +22104,7 @@ function buildBatchInlineDetailHtml(row) {
         }
         html += '</tbody></table>';
     }
+    html += '</div>';
 
     // 3. 退院ワード詳細 (ある場合)
     if (row.dischargeMatches && row.dischargeMatches.length > 0) {
@@ -21690,6 +22408,7 @@ function openWardKarteRecord(pId, dateStr) {
 }
 
 function renderWardBatchRxOnlyTable() {
+    syncWardTeikiDowSelectors();
     var container = document.getElementById("ws-batch-rx-only-container");
     var badge = document.getElementById("ws-brx-count-badge");
     if (!container) return;
@@ -21770,79 +22489,96 @@ function renderWardBatchRxOnlyTable() {
             '</div>' +
             '</div>';
 
-        // カード本文（単体患者サマリと同一の全幅レイアウト）
+        // カード本文（カレンダー図[デフォルト] ⇄ 前後比較テーブル切替対応）
         html += '<div style="padding:10px 12px;">';
 
-        // 1. 処方前後比較テーブル（全幅 table-layout:fixed で先週・今週が常にくっきり並列表示）
-        var targetCompare = [];
-        if (row.compareRows && row.compareRows.length > 0) {
-            for (var ci = 0; ci < row.compareRows.length; ci++) {
-                if (!onlyDiff || row.compareRows[ci].status !== "unchanged") {
-                    targetCompare.push(row.compareRows[ci]);
-                }
-            }
-        }
-        html += '<div style="font-size:12px; font-weight:bold; color:#2e7d32; margin-bottom:5px;">🔄 処方前後比較 (' + row.lastMon.slice(5) + '〜' + row.lastSun.slice(5) + ' vs ' + row.thisMon.slice(5) + '〜' + row.thisSun.slice(5) + ')</div>';
-        if (targetCompare.length === 0) {
-            html += '<div style="color:#888; font-size:11px; margin-bottom:8px; padding:6px 10px; background:#fafafa; border:1px dashed #e0e0e0; border-radius:4px;">' + (onlyDiff ? '処方変化なし（継続薬のみ）' : '対象期間の処方・注射オーダはありません') + '</div>';
+        if (wardRxDisplayMode !== "table") {
+            html += buildWardRxCalendarHtml({
+                patientId: p.id,
+                shohoOrders: row.shohoOrders || [],
+                chushaOrders: row.chushaOrders || [],
+                jisanList: row.jisanList || [],
+                compareRows: row.compareRows || [],
+                todayStr: row.todayStr || "",
+                teikiDow: row.teikiDow,
+                teikiSource: row.teikiSource,
+                prevStart: row.lastMon,
+                prevEnd: row.lastSun,
+                thisStart: row.thisMon,
+                thisEnd: row.thisSun
+            });
         } else {
-            html += '<table style="width:100%; table-layout:fixed; border-collapse:collapse; font-size:12px; background:#fff; margin-bottom:8px; word-wrap:break-word;">' +
-                '<thead><tr style="background:#f1f8e9; color:#2e7d32;">' +
-                '<th style="width:37%; padding:6px 8px; text-align:left; border:1px solid #dcedc8;">◀ 先週の処方内容 (' + row.lastMon.slice(5) + '〜' + row.lastSun.slice(5) + ')</th>' +
-                '<th style="width:13%; padding:6px 6px; text-align:center; border:1px solid #dcedc8;">判定</th>' +
-                '<th style="width:37%; padding:6px 8px; text-align:left; border:1px solid #dcedc8;">▶ 今週の処方内容 (' + row.thisMon.slice(5) + '〜' + row.thisSun.slice(5) + ')</th>' +
-                '<th style="width:13%; padding:6px 6px; text-align:center; border:1px solid #dcedc8;">詳細・期間</th>' +
-                '</tr></thead><tbody>';
-            for (var k = 0; k < targetCompare.length; k++) {
-                var cr = targetCompare[k];
-                var prevCell = cr.prev
-                    ? ('<div' + (cr.status === "stopped" ? ' class="ws-text-stopped"' : '') + '>' + (cr.prev.isChusha ? '<span style="background:#e0f2f1; color:#00695c; font-size:10px; padding:0 4px; border-radius:3px; margin-right:3px;">注</span>' : '') + '<b>' + escapeHtml(cr.prev.name) + '</b><br><span style="color:#666; font-size:11px;">' + escapeHtml(cr.prev.usage) + ' (' + escapeHtml(cr.prev.duration) + ')</span></div>')
-                    : '<span style="color:#aaa;">(なし)</span>';
-                var currCell = cr.curr
-                    ? ('<div' + ((cr.status === "changed" || cr.status === "added") ? ' class="ws-highlight-change"' : '') + '>' + (cr.curr.isChusha ? '<span style="background:#e0f2f1; color:#00695c; font-size:10px; padding:0 4px; border-radius:3px; margin-right:3px;">注</span>' : '') + '<b>' + escapeHtml(cr.curr.name) + '</b><br><span style="color:#444; font-size:11px;">' + escapeHtml(cr.curr.usage) + ' (' + escapeHtml(cr.curr.duration) + ')</span></div>')
-                    : '<span style="color:#aaa;">(中止・なし)</span>';
-                var statusCell = '<span class="ws-badge ws-badge-' + cr.status + '">' + escapeHtml(cr.statusLabel) + '</span>';
-                var trBg = (cr.status === "added") ? "#f4fbff" : ((cr.status === "stopped") ? "#fffafa" : ((cr.status === "changed") ? "#fffaf0" : "#fff"));
-                html += '<tr style="background:' + trBg + ';">' +
-                    '<td style="padding:5px 8px; border:1px solid #e0e0e0; vertical-align:top;">' + prevCell + '</td>' +
-                    '<td style="padding:5px 6px; border:1px solid #e0e0e0; text-align:center; vertical-align:middle;">' + statusCell + '</td>' +
-                    '<td style="padding:5px 8px; border:1px solid #e0e0e0; vertical-align:top;">' + currCell + '</td>' +
-                    '<td style="padding:5px 6px; border:1px solid #e0e0e0; text-align:center; vertical-align:middle; font-size:11px; color:#555;">' + escapeHtml(cr.note) + '</td>' +
-                    '</tr>';
-            }
-            html += '</tbody></table>';
-        }
-
-        // 2. 持参薬一覧テーブル（同じ患者カード内に全幅で一体表示）
-        if (row.jisanList && row.jisanList.length > 0) {
-            html += '<div style="font-size:12px; font-weight:bold; color:#ad1457; margin:8px 0 4px 0;">💊 持参薬一覧（医師再開指示分: ' + row.jisanList.length + '剤）</div>';
-            html += '<table style="width:100%; table-layout:fixed; border-collapse:collapse; font-size:12px; background:#fff; word-wrap:break-word;">' +
-                '<thead><tr style="background:#fff5f8; color:#ad1457;">' +
-                '<th style="width:34%; padding:5px 8px; text-align:left; border:1px solid #f8bbd0;">薬品名</th>' +
-                '<th style="width:28%; padding:5px 8px; text-align:left; border:1px solid #f8bbd0;">用法・指示</th>' +
-                '<th style="width:18%; padding:5px 8px; text-align:center; border:1px solid #f8bbd0;">開始〜終了予定</th>' +
-                '<th style="width:20%; padding:5px 8px; text-align:center; border:1px solid #f8bbd0;">残日数・状況</th>' +
-                '</tr></thead><tbody>';
-            for (var jl = 0; jl < row.jisanList.length; jl++) {
-                var ji = row.jisanList[jl];
-                if (ji.isGaiyo) {
-                    html += '<tr style="background:#fafcff;">' +
-                        '<td style="padding:5px 8px; border:1px solid #e0e0e0;"><b>' + escapeHtml(ji.name) + '</b></td>' +
-                        '<td style="padding:5px 8px; border:1px solid #e0e0e0; color:#555; font-size:11px;">' + escapeHtml(ji.inst || "") + '</td>' +
-                        '<td style="padding:5px 8px; border:1px solid #e0e0e0; text-align:center; font-size:11px;">' + escapeHtml(ji.startDate || "") + ' 〜 (外用)</td>' +
-                        '<td style="padding:5px 8px; border:1px solid #e0e0e0; text-align:center;">' + buildWardJisanStatusCellHtml(p.id, ji) + '</td>' +
-                        '</tr>';
-                } else {
-                    var jRowBg = (ji.switchedToInhosp || ji.acked) ? ' style="background:#f8fbf8; color:#555;"' : ((ji.remDays <= 3) ? ' style="background:#fff9fa;"' : '');
-                    html += '<tr' + jRowBg + '>' +
-                        '<td style="padding:5px 8px; border:1px solid #e0e0e0;"><b>' + escapeHtml(ji.name) + '</b></td>' +
-                        '<td style="padding:5px 8px; border:1px solid #e0e0e0; color:#555; font-size:11px;">' + escapeHtml(ji.inst || "") + '</td>' +
-                        '<td style="padding:5px 8px; border:1px solid #e0e0e0; text-align:center; font-size:11px;">' + escapeHtml(ji.startDate || "") + ' 〜 ' + escapeHtml(ji.endDate || "") + '</td>' +
-                        '<td style="padding:5px 8px; border:1px solid #e0e0e0; text-align:center;">' + buildWardJisanStatusCellHtml(p.id, ji) + '</td>' +
-                        '</tr>';
+            // 1. 処方前後比較テーブル（全幅 table-layout:fixed で前サイクル・今サイクルが常にくっきり並列表示）
+            var targetCompare = [];
+            if (row.compareRows && row.compareRows.length > 0) {
+                for (var ci = 0; ci < row.compareRows.length; ci++) {
+                    if (!onlyDiff || row.compareRows[ci].status !== "unchanged") {
+                        targetCompare.push(row.compareRows[ci]);
+                    }
                 }
             }
-            html += '</tbody></table>';
+            html += '<div style="font-size:12px; font-weight:bold; color:#2e7d32; margin-bottom:5px;">🔄 処方前後比較 (' + row.lastMon.slice(5) + '〜' + row.lastSun.slice(5) + ' vs ' + row.thisMon.slice(5) + '〜' + row.thisSun.slice(5) + ')</div>';
+            if (targetCompare.length === 0) {
+                html += '<div style="color:#888; font-size:11px; margin-bottom:8px; padding:6px 10px; background:#fafafa; border:1px dashed #e0e0e0; border-radius:4px;">' + (onlyDiff ? '処方変化なし（継続薬のみ）' : '対象期間の処方・注射オーダはありません') + '</div>';
+            } else {
+                html += '<table style="width:100%; table-layout:fixed; border-collapse:collapse; font-size:12px; background:#fff; margin-bottom:8px; word-wrap:break-word;">' +
+                    '<thead><tr style="background:#f1f8e9; color:#2e7d32;">' +
+                    '<th style="width:37%; padding:6px 8px; text-align:left; border:1px solid #dcedc8;">◀ 前サイクル (' + row.lastMon.slice(5) + '〜' + row.lastSun.slice(5) + ')</th>' +
+                    '<th style="width:13%; padding:6px 6px; text-align:center; border:1px solid #dcedc8;">判定</th>' +
+                    '<th style="width:37%; padding:6px 8px; text-align:left; border:1px solid #dcedc8;">▶ 今サイクル (' + row.thisMon.slice(5) + '〜' + row.thisSun.slice(5) + ')</th>' +
+                    '<th style="width:13%; padding:6px 6px; text-align:center; border:1px solid #dcedc8;">詳細・期間</th>' +
+                    '</tr></thead><tbody>';
+                for (var k = 0; k < targetCompare.length; k++) {
+                    var cr = targetCompare[k];
+                    var prevCell = cr.prev
+                        ? ('<div' + (cr.status === "stopped" ? ' class="ws-text-stopped"' : '') + '>' + (cr.prev.isChusha ? '<span style="background:#e0f2f1; color:#00695c; font-size:10px; padding:0 4px; border-radius:3px; margin-right:3px;">注</span>' : '') + '<b>' + escapeHtml(cr.prev.name) + '</b><br><span style="color:#666; font-size:11px;">' + escapeHtml(cr.prev.usage) + ' (' + escapeHtml(cr.prev.duration) + ')</span></div>')
+                        : '<span style="color:#aaa;">(なし)</span>';
+                    var currCell = cr.curr
+                        ? ('<div' + ((cr.status === "changed" || cr.status === "added") ? ' class="ws-highlight-change"' : '') + '>' + (cr.curr.isChusha ? '<span style="background:#e0f2f1; color:#00695c; font-size:10px; padding:0 4px; border-radius:3px; margin-right:3px;">注</span>' : '') + '<b>' + escapeHtml(cr.curr.name) + '</b><br><span style="color:#444; font-size:11px;">' + escapeHtml(cr.curr.usage) + ' (' + escapeHtml(cr.curr.duration) + ')</span></div>')
+                        : '<span style="color:#aaa;">(中止・なし)</span>';
+                    var statusCell = '<span class="ws-badge ws-badge-' + cr.status + '">' + escapeHtml(cr.statusLabel) + '</span>';
+                    var trBg = (cr.status === "added") ? "#f4fbff" : ((cr.status === "stopped") ? "#fffafa" : ((cr.status === "changed") ? "#fffaf0" : "#fff"));
+                    html += '<tr style="background:' + trBg + ';">' +
+                        '<td style="padding:5px 8px; border:1px solid #e0e0e0; vertical-align:top;">' + prevCell + '</td>' +
+                        '<td style="padding:5px 6px; border:1px solid #e0e0e0; text-align:center; vertical-align:middle;">' + statusCell + '</td>' +
+                        '<td style="padding:5px 8px; border:1px solid #e0e0e0; vertical-align:top;">' + currCell + '</td>' +
+                        '<td style="padding:5px 6px; border:1px solid #e0e0e0; text-align:center; vertical-align:middle; font-size:11px; color:#555;">' + escapeHtml(cr.note) + '</td>' +
+                        '</tr>';
+                }
+                html += '</tbody></table>';
+            }
+
+            // 2. 持参薬一覧テーブル（同じ患者カード内に全幅で一体表示）
+            if (row.jisanList && row.jisanList.length > 0) {
+                html += '<div style="font-size:12px; font-weight:bold; color:#ad1457; margin:8px 0 4px 0;">💊 持参薬一覧（医師再開指示分: ' + row.jisanList.length + '剤）</div>';
+                html += '<table style="width:100%; table-layout:fixed; border-collapse:collapse; font-size:12px; background:#fff; word-wrap:break-word;">' +
+                    '<thead><tr style="background:#fff5f8; color:#ad1457;">' +
+                    '<th style="width:34%; padding:5px 8px; text-align:left; border:1px solid #f8bbd0;">薬品名</th>' +
+                    '<th style="width:28%; padding:5px 8px; text-align:left; border:1px solid #f8bbd0;">用法・指示</th>' +
+                    '<th style="width:18%; padding:5px 8px; text-align:center; border:1px solid #f8bbd0;">開始〜終了予定</th>' +
+                    '<th style="width:20%; padding:5px 8px; text-align:center; border:1px solid #f8bbd0;">残日数・状況</th>' +
+                    '</tr></thead><tbody>';
+                for (var jl = 0; jl < row.jisanList.length; jl++) {
+                    var ji = row.jisanList[jl];
+                    if (ji.isGaiyo) {
+                        html += '<tr style="background:#fafcff;">' +
+                            '<td style="padding:5px 8px; border:1px solid #e0e0e0;"><b>' + escapeHtml(ji.name) + '</b></td>' +
+                            '<td style="padding:5px 8px; border:1px solid #e0e0e0; color:#555; font-size:11px;">' + escapeHtml(ji.inst || "") + '</td>' +
+                            '<td style="padding:5px 8px; border:1px solid #e0e0e0; text-align:center; font-size:11px;">' + escapeHtml(ji.startDate || "") + ' 〜 (外用)</td>' +
+                            '<td style="padding:5px 8px; border:1px solid #e0e0e0; text-align:center;">' + buildWardJisanStatusCellHtml(p.id, ji) + '</td>' +
+                            '</tr>';
+                    } else {
+                        var jRowBg = (ji.switchedToInhosp || ji.acked) ? ' style="background:#f8fbf8; color:#555;"' : ((ji.remDays <= 3) ? ' style="background:#fff9fa;"' : '');
+                        html += '<tr' + jRowBg + '>' +
+                            '<td style="padding:5px 8px; border:1px solid #e0e0e0;"><b>' + escapeHtml(ji.name) + '</b></td>' +
+                            '<td style="padding:5px 8px; border:1px solid #e0e0e0; color:#555; font-size:11px;">' + escapeHtml(ji.inst || "") + '</td>' +
+                            '<td style="padding:5px 8px; border:1px solid #e0e0e0; text-align:center; font-size:11px;">' + escapeHtml(ji.startDate || "") + ' 〜 ' + escapeHtml(ji.endDate || "") + '</td>' +
+                            '<td style="padding:5px 8px; border:1px solid #e0e0e0; text-align:center;">' + buildWardJisanStatusCellHtml(p.id, ji) + '</td>' +
+                            '</tr>';
+                    }
+                }
+                html += '</tbody></table>';
+            }
         }
 
         // 3. 定期切れ注意アラート（ある場合）
