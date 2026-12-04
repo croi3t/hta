@@ -638,110 +638,102 @@ body {
         line-height: 1.4;
     }
 
-    /* 病棟サマリ：投与期間カレンダー（実線ガントチャート＋外用/頓用中抜き点線バー） */
-    .ws-cal-cell {
+    /* 病棟サマリ：投与期間カレンダー（IE11/HTA超軽量版：position/z-index/box-shadow不使用・単一DOM描画） */
+    .ws-cc {
         padding: 0 !important;
         text-align: center;
         vertical-align: middle;
-        height: 28px;
-        position: relative;
-    }
-    .ws-cal-wrap {
-        position: relative;
-        width: 100%;
         height: 24px;
-        line-height: 24px;
+    }
+    .ws-cb-s {
+        height: 14px;
+        line-height: 14px;
+        box-sizing: border-box;
+        font-size: 10px !important;
+        font-weight: bold;
+        color: #fff;
         text-align: center;
+        overflow: hidden;
     }
-    .ws-cal-solid {
-        position: absolute;
-        top: 6px;
-        height: 12px;
-        left: 0;
-        right: 0;
-        z-index: 1;
+    .ws-cb-d {
+        height: 14px;
+        line-height: 10px;
         box-sizing: border-box;
+        border-top: 2px dashed transparent;
+        border-bottom: 2px dashed transparent;
+        font-size: 10px !important;
+        font-weight: bold;
+        text-align: center;
+        overflow: hidden;
     }
-    .ws-cal-solid.ws-cal-start-cap {
-        left: 3px;
-        border-top-left-radius: 6px;
-        border-bottom-left-radius: 6px;
+    .ws-cb-st {
+        height: 16px;
+        line-height: 16px;
+        margin-left: 2px;
+        border-top-left-radius: 4px;
+        border-bottom-left-radius: 4px;
     }
-    .ws-cal-solid.ws-cal-end-cap {
-        right: 3px;
-        border-top-right-radius: 3px;
-        border-bottom-right-radius: 3px;
+    .ws-cb-lc {
+        height: 16px;
+        line-height: 16px;
+        font-size: 9px !important;
+        letter-spacing: -0.5px;
+    }
+    .ws-cb-fs {
+        height: 16px;
+        line-height: 13px;
+        margin-left: 2px;
+        background: #fff;
+        border: 1.5px dashed #1976d2;
+        border-top-left-radius: 4px;
+        border-bottom-left-radius: 4px;
+        box-sizing: border-box;
+        font-size: 10px !important;
+        font-weight: bold;
+        text-align: center;
+        overflow: hidden;
+    }
+    .ws-cb-e {
+        margin-right: 2px;
         border-right-width: 3px;
         border-right-style: solid;
+        border-top-right-radius: 2px;
+        border-bottom-right-radius: 2px;
     }
-    .ws-cal-dashed {
-        position: absolute;
-        top: 6px;
-        height: 12px;
-        left: 0;
-        right: 0;
-        z-index: 1;
-        box-sizing: border-box;
-        border-top-width: 2px;
-        border-top-style: dashed;
-        border-bottom-width: 2px;
-        border-bottom-style: dashed;
+    .ws-cb-rc {
+        font-size: 11px !important;
     }
-    .ws-cal-dashed.ws-cal-start-cap {
-        left: 3px;
-        border-left-width: 2px;
-        border-left-style: dashed;
-        border-top-left-radius: 5px;
-        border-bottom-left-radius: 5px;
-    }
-    .ws-cal-dashed.ws-cal-end-cap {
-        right: 3px;
-        border-right-width: 3px;
-        border-right-style: solid;
-        border-top-right-radius: 3px;
-        border-bottom-right-radius: 3px;
-    }
-    .ws-cal-badge {
-        position: relative;
-        z-index: 3;
-        display: inline-block;
-        min-width: 18px;
-        height: 18px;
-        line-height: 18px;
-        padding: 0 3px;
-        border-radius: 9px;
+    .ws-cb-one {
+        width: 19px;
+        height: 16px;
+        line-height: 16px;
+        margin: 0 auto;
+        border-radius: 8px;
         color: #fff;
         font-size: 10px !important;
         font-weight: bold;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.25);
-        vertical-align: middle;
+        text-align: center;
         box-sizing: border-box;
     }
-    .ws-cal-badge-sq {
+    .ws-cb-sq {
         border-radius: 4px;
     }
-    .ws-cal-badge-cont {
-        border-radius: 3px 9px 9px 3px;
-        font-size: 9px !important;
-        padding: 0 2px;
-    }
-    .ws-cal-badge-sq.ws-cal-badge-cont {
-        border-radius: 3px 4px 4px 3px;
-    }
-    .ws-cal-badge-future {
+    .ws-cb-one-f {
         background: #fff !important;
-        border-width: 1.5px;
-        border-style: dashed;
-        box-shadow: none;
-        height: 17px;
-        line-height: 15px;
+        border: 1.5px dashed #1976d2;
+        line-height: 13px;
     }
-    .ws-cal-cont-right {
-        position: relative;
-        z-index: 3;
-        font-size: 11px !important;
+    .ws-cal-lg {
+        display: inline-block;
+        height: 14px;
+        line-height: 14px;
+        padding: 0 4px;
+        border-radius: 4px;
+        color: #fff;
+        font-size: 9px !important;
         font-weight: bold;
-        line-height: 24px;
+        vertical-align: middle;
+        box-sizing: border-box;
     }
 
 </style>
@@ -21357,6 +21349,52 @@ function buildWardRxCalendarHtml(opts) {
         endCap: "#004d40"
     };
 
+    // 点滴（注射）など1日分ずつ処方される連続オーダを1本の連続スパンへ自動結合
+    function mergeConsecutiveSpans(spans, drugName, usage) {
+        if (!spans || spans.length <= 1) return spans || [];
+        spans.sort(function(a, b) {
+            if (a.start !== b.start) return (a.start < b.start) ? -1 : 1;
+            return (a.end < b.end) ? -1 : ((a.end > b.end) ? 1 : 0);
+        });
+        var merged = [];
+        for (var i = 0; i < spans.length; i++) {
+            var cur = spans[i];
+            if (merged.length === 0) {
+                merged.push({
+                    start: cur.start,
+                    end: cur.end,
+                    days: cur.days,
+                    isDashedType: cur.isDashedType,
+                    isJisshi: cur.isJisshi,
+                    badgeLbl: cur.badgeLbl,
+                    dashedPalette: cur.dashedPalette,
+                    tipBase: cur.tipBase
+                });
+            } else {
+                var prev = merged[merged.length - 1];
+                var prevNextDay = addSummaryDaysStr(prev.end, 1);
+                // 連続日（または重複日）かつ同一表示種別なら1本に統合
+                if (prev.isDashedType === cur.isDashedType && cur.start <= prevNextDay) {
+                    if (cur.end > prev.end) prev.end = cur.end;
+                    prev.days = calcCalDaysInclusive(prev.start, prev.end);
+                    prev.tipBase = drugName + " / " + (usage || "注射") + " (" + prev.start.slice(5) + "〜" + prev.end.slice(5) + "・連続" + prev.days + "日間 [注射])";
+                } else {
+                    merged.push({
+                        start: cur.start,
+                        end: cur.end,
+                        days: cur.days,
+                        isDashedType: cur.isDashedType,
+                        isJisshi: cur.isJisshi,
+                        badgeLbl: cur.badgeLbl,
+                        dashedPalette: cur.dashedPalette,
+                        tipBase: cur.tipBase
+                    });
+                }
+            }
+        }
+        return merged;
+    }
+
     // スパン一覧から日付ごとのマーク辞書を生成（開始日昇順で描画し切替・重なりを正確に表現）
     function buildMarksFromSpans(spans) {
         var marks = {};
@@ -21513,7 +21551,8 @@ function buildWardRxCalendarHtml(opts) {
             }
         }
         for (var rli = 0; rli < rowList.length; rli++) {
-            rowList[rli].marks = buildMarksFromSpans(rowList[rli].spans);
+            var spList = isChusha ? mergeConsecutiveSpans(rowList[rli].spans, rowList[rli].name, rowList[rli].usage) : rowList[rli].spans;
+            rowList[rli].marks = buildMarksFromSpans(spList);
         }
         var prioMap = { stopped: 1, changed: 2, added: 3, unchanged: 4 };
         rowList.sort(function(a, b) {
@@ -21574,30 +21613,31 @@ function buildWardRxCalendarHtml(opts) {
         return '<div style="color:#888; font-size:11px; padding:10px; background:#fafafa; border:1px dashed #cfd8dc; border-radius:4px; text-align:center;">表示期間（' + calStart.slice(5) + '〜' + calEnd.slice(5) + '）内の処方・持参薬・注射データはありません</div>';
     }
 
-    // 凡例・サイクル説明バー（オーダ上の処方期間である旨を明記）
-    var srcNote = (teikiSource === "inferred") ? " (自動推定)" : "";
-    var html = '<div style="margin-bottom:5px; padding:5px 8px; background:#f8fafc; border:1px solid #e0e0e0; border-radius:4px; font-size:10px; color:#444; line-height:1.85;">' +
-        '<div>' +
-            '<span style="font-weight:bold; color:#1565c0;">📅 サイクル比較:</span> ' +
-            '前(' + cyc.prevStart.slice(5) + '〜' + cyc.prevEnd.slice(5) + ') vs 今(' + cyc.thisStart.slice(5) + '〜' + cyc.thisEnd.slice(5) + ') ' +
-            '<span style="background:#ffebee; color:#c62828; border:1px solid #ef9a9a; padding:0 5px; border-radius:3px; font-weight:bold; margin-left:4px;">■ 赤線: 定期開始(' + escapeHtml(cyc.dowLabel) + '曜' + srcNote + ')</span>' +
-            '<span style="color:#78909c; margin-left:6px;">※オーダ上の処方期間（実施・中止反映とは異なる場合あり）</span>' +
-        '</div>' +
-        '<div style="margin-top:2px;">' +
-            '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span class="ws-cal-badge" style="background:#1565c0; height:15px; line-height:15px;">7</span> 開始(日数) / <span class="ws-cal-badge ws-cal-badge-future" style="color:#1976d2; border-color:#1976d2; height:15px; line-height:12px;">7</span> 未来開始</span>' +
-            '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span class="ws-cal-badge ws-cal-badge-cont" style="background:#1565c0; height:15px; line-height:15px;">«30</span> 前から継続</span>' +
-            '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span style="display:inline-block; width:14px; height:10px; background:#42a5f5; vertical-align:middle; border-radius:2px 0 0 2px;"></span><span style="display:inline-block; width:14px; height:10px; background:#bbdefb; border-right:3px solid #1565c0; vertical-align:middle; border-radius:0 2px 2px 0;"></span> 内服・持参・注射(濃=本日迄/淡=未来)</span>' +
-            '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span class="ws-cal-badge ws-cal-badge-sq" style="background:#00796b; height:15px; line-height:15px;">外</span><span class="ws-cal-badge ws-cal-badge-sq" style="background:#7b1fa2; height:15px; line-height:15px; margin-left:2px;">屯</span><span style="display:inline-block; width:18px; height:10px; background:#e0f2f1; border-top:2px dashed #26a69a; border-bottom:2px dashed #26a69a; border-right:3px solid #004d40; vertical-align:middle; margin-left:2px;"></span> 外用・頓用(30日/実施済は当日)</span>' +
-            '<span style="display:inline-block; border:1.5px solid #fb8c00; background:#fffde7; padding:0 4px; border-radius:2px; font-weight:bold; color:#e65100; vertical-align:middle;">本日(' + todayStr.slice(5) + ')</span>' +
-        '</div>' +
-        '</div>';
+    // 凡例・サイクル説明バー（一括表示の2人目以降は omitLegend で省略してDOM負荷軽減）
+    var html = "";
+    if (!opts.omitLegend) {
+        var srcNote = (teikiSource === "inferred") ? " (自動推定)" : "";
+        html += '<div style="margin-bottom:5px; padding:4px 8px; background:#f8fafc; border:1px solid #e0e0e0; border-radius:4px; font-size:10px; color:#444; line-height:1.75;">' +
+            '<div>' +
+                '<span style="font-weight:bold; color:#1565c0;">📅 サイクル比較:</span> ' +
+                '前(' + cyc.prevStart.slice(5) + '〜' + cyc.prevEnd.slice(5) + ') vs 今(' + cyc.thisStart.slice(5) + '〜' + cyc.thisEnd.slice(5) + ') ' +
+                '<span style="background:#ffebee; color:#c62828; border:1px solid #ef9a9a; padding:0 5px; border-radius:3px; font-weight:bold; margin-left:4px;">■ 赤線: 定期開始(' + escapeHtml(cyc.dowLabel) + '曜' + srcNote + ')</span>' +
+                '<span style="color:#78909c; margin-left:6px;">※オーダ上の処方期間（実施・中止反映とは異なる場合あり）</span>' +
+            '</div>' +
+            '<div style="margin-top:1px;">' +
+                '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span class="ws-cal-lg" style="background:#1565c0;">7</span> 開始(日数) / <span class="ws-cal-lg" style="background:#fff; color:#1976d2; border:1px dashed #1976d2;">7</span> 未来開始 / <span class="ws-cal-lg" style="background:#1565c0;">«30</span> 前から継続</span>' +
+                '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span style="display:inline-block; width:14px; height:10px; background:#42a5f5; vertical-align:middle;"></span><span style="display:inline-block; width:14px; height:10px; background:#bbdefb; border-right:3px solid #1565c0; vertical-align:middle;"></span> 内服・持参・注射(濃=本日迄/淡=未来)</span>' +
+                '<span style="display:inline-block; margin-right:10px; vertical-align:middle;"><span class="ws-cal-lg" style="background:#00796b;">外</span><span class="ws-cal-lg" style="background:#7b1fa2; margin-left:2px;">屯</span><span style="display:inline-block; width:18px; height:10px; background:#e0f2f1; border-top:2px dashed #26a69a; border-bottom:2px dashed #26a69a; border-right:3px solid #004d40; vertical-align:middle; margin-left:2px;"></span> 外用・頓用(30日/実施済は当日)</span>' +
+                '<span style="display:inline-block; border:1.5px solid #fb8c00; background:#fffde7; padding:0 4px; border-radius:2px; font-weight:bold; color:#e65100; vertical-align:middle;">本日(' + todayStr.slice(5) + ')</span>' +
+            '</div>' +
+            '</div>';
+    }
 
-    // テーブル開始
-    html += '<div style="overflow-x:auto;">' +
-        '<table style="width:100%; border-collapse:collapse; font-size:11px; background:#fff; table-layout:fixed;">' +
+    // テーブル開始（overflow-x:auto を外してIE11の大量スクロールレイヤー生成を防止）
+    html += '<table style="width:100%; border-collapse:collapse; font-size:11px; background:#fff; table-layout:fixed;">' +
         '<thead><tr style="background:#eceff1; color:#263238;">' +
-        '<th style="min-width:165px; width:24%; padding:4px 6px; text-align:left; border:1px solid #cfd8dc;">薬品名 / 用法</th>' +
-        '<th style="min-width:92px; width:12%; padding:4px 4px; text-align:center; border:1px solid #cfd8dc;">判定 / 残日数</th>';
+        '<th style="width:24%; padding:4px 6px; text-align:left; border:1px solid #cfd8dc;">薬品名 / 用法</th>' +
+        '<th style="width:12%; padding:4px 4px; text-align:center; border:1px solid #cfd8dc;">判定 / 残日数</th>';
 
     for (var h = 0; h < calDates.length; h++) {
         var cd = calDates[h];
@@ -21606,8 +21646,8 @@ function buildWardRxCalendarHtml(opts) {
         var thBdrL = cd.isToday ? "2px solid #fb8c00" : "1px solid #cfd8dc";
         var thBdrR = cd.isToday ? "2px solid #fb8c00" : "1px solid #cfd8dc";
         var thBdrT = cd.isToday ? "2px solid #fb8c00" : "1px solid #cfd8dc";
-        var redBar = cd.isTeikiStart ? '<div style="height:4px; background:#e53935; margin:2px 1px 0 1px; border-radius:1px;" title="定期処方開始曜日 (' + cd.dowLbl + ')"></div>' : '<div style="height:4px; margin-top:2px;"></div>';
-        html += '<th style="width:3.76%; min-width:26px; padding:3px 1px 2px 1px; text-align:center; font-size:10px; line-height:1.15; color:' + dCol + '; background:' + thBg + '; border-top:' + thBdrT + '; border-left:' + thBdrL + '; border-right:' + thBdrR + '; border-bottom:1px solid #cfd8dc; white-space:nowrap;">' +
+        var redBar = cd.isTeikiStart ? '<div style="height:4px; background:#e53935; margin:2px 1px 0 1px;"></div>' : '<div style="height:4px; margin-top:2px;"></div>';
+        html += '<th style="width:3.76%; padding:3px 1px 2px 1px; text-align:center; font-size:10px; line-height:1.15; color:' + dCol + '; background:' + thBg + '; border-top:' + thBdrT + '; border-left:' + thBdrL + '; border-right:' + thBdrR + '; border-bottom:1px solid #cfd8dc; white-space:nowrap;">' +
             cd.mmdd + '<br>(' + cd.dowLbl + ')' + redBar + '</th>';
     }
     html += '</tr></thead><tbody>';
@@ -21616,8 +21656,9 @@ function buildWardRxCalendarHtml(opts) {
         return '<tr style="background:' + bg + '; color:' + fg + ';"><td colspan="' + (calDates.length + 2) + '" style="padding:3px 8px; font-size:11px; font-weight:bold; border:1px solid ' + bdr + ';">' + labelHtml + '</td></tr>';
     }
 
+    // 超軽量単一DOMセル描画（position/z-index/box-shadow不使用・マークありセルもdiv 1個のみ）
     function renderDateCells(marks, palette, rowBgDefault, isMissingRow) {
-        var cHtml = "";
+        var parts = [];
         for (var ci2 = 0; ci2 < calDates.length; ci2++) {
             var cd2 = calDates[ci2];
             var mk = marks[cd2.str];
@@ -21629,71 +21670,66 @@ function buildWardRxCalendarHtml(opts) {
             if (mk) {
                 tipAttr = ' title="' + escapeHtml(mk.tip || "") + '"';
                 if (mk.isDashedType) {
-                    // 外用・頓用：中抜き点線バー（[実施]/[実施済]は当日1日のみバッジ）
                     var dp = mk.dashedPalette || DASHED_PALETTE_TONYO;
                     var dbCol = cd2.isPastOrToday ? dp.pastBadge : dp.futureBadge;
                     var dlCol = cd2.isPastOrToday ? dp.pastLine  : dp.futureLine;
                     var dbgCol = cd2.isPastOrToday ? dp.pastBg   : dp.futureBg;
-                    var bLbl = mk.badgeLbl || "屯";
+                    var bLbl = escapeHtml(mk.badgeLbl || "屯");
                     if (mk.isSingle || mk.isJisshi) {
-                        var dsCls = cd2.isPastOrToday ? "ws-cal-badge ws-cal-badge-sq" : "ws-cal-badge ws-cal-badge-sq ws-cal-badge-future";
-                        var dsSt = cd2.isPastOrToday ? ("background:" + dbCol + ";") : ("color:" + dbCol + "; border-color:" + dbCol + ";");
-                        content = '<div class="ws-cal-wrap"><span class="' + dsCls + '" style="' + dsSt + '">' + escapeHtml(bLbl) + '</span></div>';
-                    } else {
-                        var boxCls = "ws-cal-dashed";
-                        if (mk.isStartInRange) boxCls += " ws-cal-start-cap";
-                        if (mk.isEndInRange)   boxCls += " ws-cal-end-cap";
-                        var boxSt = "background:" + dbgCol + "; border-top-color:" + dlCol + "; border-bottom-color:" + dlCol + ";";
-                        if (mk.isStartInRange) boxSt += " border-left-color:" + dlCol + ";";
-                        if (mk.isEndInRange)   boxSt += " border-right-color:" + dp.endCap + ";";
-                        var dInner = "";
-                        if (mk.isStartInRange) {
-                            if (cd2.isPastOrToday) {
-                                dInner = '<span class="ws-cal-badge ws-cal-badge-sq" style="background:' + dbCol + ';">' + escapeHtml(bLbl) + '</span>';
-                            } else {
-                                dInner = '<span class="ws-cal-badge ws-cal-badge-sq ws-cal-badge-future" style="color:' + dbCol + '; border-color:' + dbCol + ';">' + escapeHtml(bLbl) + '</span>';
-                            }
-                        } else if (mk.isContinuedFromBefore) {
-                            dInner = '<span class="ws-cal-badge ws-cal-badge-sq ws-cal-badge-cont" style="background:' + dbCol + ';">«' + escapeHtml(bLbl) + '</span>';
-                        } else if (mk.isContinuedAfter) {
-                            dInner = '<span class="ws-cal-cont-right" style="color:' + dp.endCap + ';">▸</span>';
+                        if (cd2.isPastOrToday) {
+                            content = '<div class="ws-cb-one ws-cb-sq" style="background:' + dbCol + ';">' + bLbl + '</div>';
+                        } else {
+                            content = '<div class="ws-cb-one ws-cb-sq ws-cb-one-f" style="color:' + dbCol + ';border-color:' + dbCol + ';">' + bLbl + '</div>';
                         }
-                        content = '<div class="ws-cal-wrap"><div class="' + boxCls + '" style="' + boxSt + '"></div>' + dInner + '</div>';
+                    } else if (mk.isStartInRange) {
+                        if (cd2.isPastOrToday) {
+                            content = '<div class="ws-cb-s ws-cb-st" style="background:' + dbCol + ';">' + bLbl + '</div>';
+                        } else {
+                            content = '<div class="ws-cb-fs" style="color:' + dbCol + ';border-color:' + dbCol + ';">' + bLbl + '</div>';
+                        }
+                    } else if (mk.isContinuedFromBefore) {
+                        var dlcCls = mk.isEndInRange ? "ws-cb-s ws-cb-lc ws-cb-e" : "ws-cb-s ws-cb-lc";
+                        var dlcSt = "background:" + dbCol + ";" + (mk.isEndInRange ? ("border-right-color:" + dp.endCap + ";") : "");
+                        content = '<div class="' + dlcCls + '" style="' + dlcSt + '">«' + bLbl + '</div>';
+                    } else if (mk.isContinuedAfter) {
+                        content = '<div class="ws-cb-d ws-cb-rc" style="background:' + dbgCol + ';border-top-color:' + dlCol + ';border-bottom-color:' + dlCol + ';color:' + dp.endCap + ';">▸</div>';
+                    } else if (mk.isEndInRange) {
+                        content = '<div class="ws-cb-d ws-cb-e" style="background:' + dbgCol + ';border-top-color:' + dlCol + ';border-bottom-color:' + dlCol + ';border-right-color:' + dp.endCap + ';"></div>';
+                    } else {
+                        content = '<div class="ws-cb-d" style="background:' + dbgCol + ';border-top-color:' + dlCol + ';border-bottom-color:' + dlCol + ';"></div>';
                     }
                 } else {
-                    // 内服・持参薬・注射：実線バー（過去〜本日＝濃色、未来日＝淡色、未来開始＝点線枠バッジ）
                     var badgeCol = cd2.isPastOrToday ? palette.pastBadge : palette.futureBadge;
                     var barCol   = cd2.isPastOrToday ? palette.pastBar   : palette.futureBar;
                     var endCapCol = cd2.isPastOrToday ? palette.pastEndCap : palette.futureEndCap;
                     if (mk.isSingle) {
-                        var sCls = cd2.isPastOrToday ? "ws-cal-badge" : "ws-cal-badge ws-cal-badge-future";
-                        var sSt  = cd2.isPastOrToday ? ("background:" + badgeCol + ";") : ("color:" + badgeCol + "; border-color:" + badgeCol + ";");
-                        content = '<div class="ws-cal-wrap"><span class="' + sCls + '" style="' + sSt + '">1</span></div>';
-                    } else {
-                        var solidCls = "ws-cal-solid";
-                        if (mk.isStartInRange) solidCls += " ws-cal-start-cap";
-                        if (mk.isEndInRange)   solidCls += " ws-cal-end-cap";
-                        var solidSt = "background:" + barCol + ";";
-                        if (mk.isEndInRange) solidSt += " border-right-color:" + endCapCol + ";";
-                        var inner = "";
-                        if (mk.isStartInRange) {
-                            if (cd2.isPastOrToday) {
-                                inner = '<span class="ws-cal-badge" style="background:' + badgeCol + ';">' + mk.days + '</span>';
-                            } else {
-                                inner = '<span class="ws-cal-badge ws-cal-badge-future" style="color:' + badgeCol + '; border-color:' + badgeCol + ';">' + mk.days + '</span>';
-                            }
-                        } else if (mk.isContinuedFromBefore) {
-                            inner = '<span class="ws-cal-badge ws-cal-badge-cont" style="background:' + badgeCol + ';">«' + mk.days + '</span>';
-                        } else if (mk.isContinuedAfter) {
-                            inner = '<span class="ws-cal-cont-right" style="color:' + endCapCol + ';">▸</span>';
+                        if (cd2.isPastOrToday) {
+                            content = '<div class="ws-cb-one" style="background:' + badgeCol + ';">1</div>';
+                        } else {
+                            content = '<div class="ws-cb-one ws-cb-one-f" style="color:' + badgeCol + ';border-color:' + badgeCol + ';">1</div>';
                         }
-                        content = '<div class="ws-cal-wrap"><div class="' + solidCls + '" style="' + solidSt + '"></div>' + inner + '</div>';
+                    } else if (mk.isStartInRange) {
+                        if (cd2.isPastOrToday) {
+                            content = '<div class="ws-cb-s ws-cb-st" style="background:' + badgeCol + ';">' + mk.days + '</div>';
+                        } else {
+                            content = '<div class="ws-cb-fs" style="color:' + badgeCol + ';border-color:' + badgeCol + ';">' + mk.days + '</div>';
+                        }
+                    } else if (mk.isContinuedFromBefore) {
+                        var slcCls = mk.isEndInRange ? "ws-cb-s ws-cb-lc ws-cb-e" : "ws-cb-s ws-cb-lc";
+                        var slcSt = "background:" + badgeCol + ";" + (mk.isEndInRange ? ("border-right-color:" + endCapCol + ";") : "");
+                        content = '<div class="' + slcCls + '" style="' + slcSt + '">«' + mk.days + '</div>';
+                    } else if (mk.isContinuedAfter) {
+                        content = '<div class="ws-cb-s ws-cb-rc" style="background:' + barCol + ';color:' + endCapCol + ';">▸</div>';
+                    } else if (mk.isEndInRange) {
+                        content = '<div class="ws-cb-s ws-cb-e" style="background:' + barCol + ';border-right-color:' + endCapCol + ';"></div>';
+                    } else {
+                        content = '<div class="ws-cb-s" style="background:' + barCol + ';"></div>';
                     }
                 }
             }
-            cHtml += '<td class="ws-cal-cell"' + tipAttr + ' style="background:' + cellBg + '; border-top:1px solid #e0e0e0; border-bottom:1px solid #e0e0e0; border-left:' + bL + '; border-right:' + bR + ';">' + content + '</td>';
+            parts.push('<td class="ws-cc"' + tipAttr + ' style="background:' + cellBg + ';border-top:1px solid #e0e0e0;border-bottom:1px solid #e0e0e0;border-left:' + bL + ';border-right:' + bR + ';">' + content + '</td>');
         }
-        return cHtml;
+        return parts.join("");
     }
 
     var PALETTE_RX = {
@@ -21819,7 +21855,7 @@ function buildWardRxCalendarHtml(opts) {
         }
     }
 
-    html += '</tbody></table></div>';
+    html += '</tbody></table>';
 
     // 未再開持参薬がある場合は、常時展開せず1クリック確認ボタンをすぐ下に表示
     if (unresumedList.length > 0) {
@@ -23255,7 +23291,7 @@ function renderWardBatchRxOnlyTable() {
         var cardBorder = (row.teikiIssuanceStatus === "missing" || (row.compareChanges && row.compareChanges.length > 0) || (row.jisanAlerts && row.jisanAlerts.length > 0)) ? "#90caf9" : "#cfd8dc";
         var cardHeaderBg = (row.teikiIssuanceStatus === "missing") ? "#fff5f5" : "#f5f9ff";
 
-        html += '<div class="ws-patient-card" data-ws-patient-id="' + pIdEsc + '" style="background:#fff; border:1px solid ' + cardBorder + '; border-radius:6px; margin-bottom:12px; box-shadow:0 1px 2px rgba(0,0,0,0.04); overflow:hidden;">';
+        html += '<div class="ws-patient-card" data-ws-patient-id="' + pIdEsc + '" style="background:#fff; border:1px solid ' + cardBorder + '; border-radius:4px; margin-bottom:10px;">';
 
         // 患者ヘッダバー
         html += '<div style="background:' + cardHeaderBg + '; padding:8px 12px; border-bottom:1px solid #dee2e6; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">' +
@@ -23289,7 +23325,8 @@ function renderWardBatchRxOnlyTable() {
                 prevStart: row.lastMon,
                 prevEnd: row.lastSun,
                 thisStart: row.thisMon,
-                thisEnd: row.thisSun
+                thisEnd: row.thisSun,
+                omitLegend: (j > 0)
             });
         } else {
             // 1. 処方前後比較テーブル（全幅 table-layout:fixed で前サイクル・今サイクルが常にくっきり並列表示）
